@@ -30,7 +30,11 @@ document.addEventListener("DOMContentLoaded",()=>{
         document.body.classList.toggle("mn-no-animations",!config.animacoes);
         document.body.classList.toggle("mn-font-small",config.fonte==="small");
         document.body.classList.toggle("mn-font-large",config.fonte==="large");
-        document.body.classList.toggle("mn-dark",config.tema==="escuro");
+        if(window.MercadoNexTheme){
+            window.MercadoNexTheme.set(config.tema);
+        }else{
+            document.body.classList.toggle("mn-dark",config.tema==="escuro");
+        }
 
         temaOptions.forEach(option=>{
             const ativo=option.dataset.themeOption===config.tema;
