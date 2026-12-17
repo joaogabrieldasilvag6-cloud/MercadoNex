@@ -1,0 +1,247 @@
+{% extends "base_dashboard.html" %}
+{% load static %}
+
+{% block titulo %}
+Gestão de Clientes - MercadoNex
+{% endblock %}
+
+{% block estilos %}
+<link rel="stylesheet" href="{% static 'css/clientes.css' %}">
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+{% endblock %}
+
+{% block conteudo %}
+<section class="clientes-page">
+    <div class="clientes-header">
+        <div>
+            <h1>Gestão de Clientes</h1>
+            <p>Gerencie cadastros, fiado e situação dos seus clientes</p>
+        </div>
+        <button type="button" id="btnNovoCliente" class="btn-novo-cliente">
+            <i class="fa-solid fa-plus"></i>
+            Novo Cliente
+        </button>
+    </div>
+
+    <div class="clientes-cards">
+        <article class="cliente-card">
+            <div class="card-icon purple"><i class="fa-solid fa-users"></i></div>
+            <div class="card-info">
+                <span>Total de Clientes</span>
+                <h2 id="totalClientes">{{ clientes|length }}</h2>
+            </div>
+        </article>
+
+        <article class="cliente-card">
+            <div class="card-icon green"><i class="fa-solid fa-circle-check"></i></div>
+            <div class="card-info">
+                <span>Clientes Ativos</span>
+                <h2 id="clientesAtivos">{{ clientes_ativos }}</h2>
+            </div>
+        </article>
+
+        <article class="cliente-card">
+            <div class="card-icon yellow"><i class="fa-solid fa-triangle-exclamation"></i></div>
+            <div class="card-info">
+                <span>Inadimplentes</span>
+                <h2 id="clientesInadimplentes">{{ clientes_inadimplentes }}</h2>
+            </div>
+        </article>
+
+        <article class="cliente-card">
+            <div class="card-icon blue"><i class="fa-solid fa-credit-card"></i></div>
+            <div class="card-info">
+                <span>Total em Fiado</span>
+                <h2 class="fiado-total">R$ {{ total_fiado }}</h2>
+            </div>
+        </article>
+    </div>
+
+    <div class="clientes-toolbar">
+        <div class="search-box">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="buscarCliente" placeholder="Buscar por nome, CPF ou telefone..." autocomplete="off">
+        </div>
+
+        <div class="status-filters" role="tablist" aria-label="Filtrar clientes">
+            <button type="button" class="status-filter active" data-filter="todos">Todos</button>
+            <button type="button" class="status-filter" data-filter="ativo">Ativo</button>
+            <button type="button" class="status-filter" data-filter="inadimplente">Inadimplente</button>
+            <button type="button" class="status-filter" data-filter="bloqueado">Bloqueado</button>
+        </div>
+
+        <span class="result-count" id="resultCount">{{ clientes|length }} resultados</span>
+    </div>
+
+    <div class="clientes-table-card">
+        <div class="table-scroll">
+            <table class="clientes-table">
+                <thead>
+                    <tr>
+                        <th>NOME / CONTATO</th>
+                        <th>CPF</th>
+                        <th>ENDEREÇO</th>
+                        <th>SALDO FIADO</th>
+                        <th>STATUS</th>
+                        <th>AÇÕES</th>
+                    </tr>
+                </thead>
+                <tbody id="clientes-tbody">
+                    {% for cliente in clientes %}
+                    <tr class="cliente-row"
+                        data-id="{{ cliente.id }}"
+                        data-status="{% if not cliente.ativo_fiado %}bloqueado{% elif cliente.inadimplente %}inadimplente{% else %}ativo{% endif %}"
+                        data-search="{{ cliente.nome }} {{ cliente.cpf }} {{ cliente.telefone }}">
+                        <td>
+                            <div class="cliente-identidade">
+                                <strong>{{ cliente.nome }}</strong>
+                                <span>
+                                    {{ cliente.telefone|default:"Sem telefone" }}
+                                    <b>•</b>
+                                    {{ cliente.email|default:"Sem e-mail" }}
+                                </span>
+                            </div>
+                        </td>
+                        <td>{{ cliente.cpf|default:"—" }}</td>
+                        <td>{{ cliente.endereco|default:"—" }}</td>
+                        <td>
+                            <span class="saldo {% if cliente.saldo_fiado|default:0 > 0 %}saldo-devedor{% else %}saldo-zero{% endif %}">
+                                R$ {{ cliente.saldo_fiado|default:"0,00" }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if not cliente.ativo_fiado %}
+                                <span class="status status-bloqueado"><i></i>Bloqueado</span>
+                            {% elif cliente.inadimplente %}
+                                <span class="status status-inadimplente"><i></i>Inadimplente</span>
+                            {% else %}
+                                <span class="status status-ativo"><i></i>Ativo</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="acoes">
+                                <button type="button" class="acao-btn editar" title="Editar cliente" onclick="editarCliente({{ cliente.id }})">
+                                    <i class="fa-solid fa-pen"></i>
+                                </button>
+                                {% if cliente.saldo_fiado|default:0 > 0 %}
+                                <button type="button" class="acao-btn quitar-fiado" title="Quitar fiado" onclick="quitarFiadoCliente({{ cliente.id }})">
+                                    <i class="fa-solid fa-wallet"></i>
+                                </button>
+                                {% endif %}
+                                {% if cliente.ativo_fiado %}
+                                <button type="button" class="acao-btn bloquear" title="Bloquear compras no fiado" onclick="alternarBloqueioCliente({{ cliente.id }}, true)">
+                                    <i class="fa-solid fa-ban"></i>
+                                </button>
+                                {% else %}
+                                <button type="button" class="acao-btn desbloquear" title="Desbloquear compras no fiado" onclick="alternarBloqueioCliente({{ cliente.id }}, false)">
+                                    <i class="fa-solid fa-lock-open"></i>
+                                </button>
+                                {% endif %}
+                                <button type="button" class="acao-btn excluir" title="Excluir cliente" onclick="removerCliente({{ cliente.id }})">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr id="semRegistros">
+                        <td colspan="6" class="sem-registros">
+                            <i class="fa-solid fa-users"></i>
+                            <strong>Nenhum cliente cadastrado.</strong>
+                            <span>Cadastre o primeiro cliente para começar.</span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<div class="modal" id="modalCliente" hidden aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal></div>
+    <aside class="modal-cliente" role="dialog" aria-modal="true" aria-labelledby="tituloModalCliente">
+        <div class="modal-cliente-header">
+            <div>
+                <h2 id="tituloModalCliente">Novo Cliente</h2>
+                <p>Cadastre um novo cliente no MercadoNex.</p>
+            </div>
+            <button type="button" class="btn-fechar" id="fecharModal" aria-label="Fechar">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <div class="modal-body">
+            <form id="cliente-form" method="POST" action="{% url 'cadastrar_cliente' %}">
+                {% csrf_token %}
+
+                <div class="form-section">
+                    <div class="form-section-title">
+                        <span class="section-icon"><i class="fa-solid fa-user"></i></span>
+                        <div>
+                            <h3>Dados pessoais</h3>
+                            <p>Informações básicas do cliente</p>
+                        </div>
+                    </div>
+
+                    <div class="form-grid">
+                        <div class="form-group full">
+                            <label for="clienteNome">Nome completo <b>*</b></label>
+                            <input id="clienteNome" type="text" name="nome" placeholder="Digite o nome completo" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="clienteCpf">CPF <b>*</b></label>
+                            <input id="clienteCpf" type="text" name="cpf" placeholder="000.000.000-00" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="clienteTelefone">Telefone <b>*</b></label>
+                            <input id="clienteTelefone" type="text" name="telefone" placeholder="(00) 00000-0000" required>
+                        </div>
+                        <div class="form-group full">
+                            <label for="clienteEmail">E-mail</label>
+                            <input id="clienteEmail" type="email" name="email" placeholder="cliente@email.com">
+                        </div>
+                        <div class="form-group full">
+                            <label for="clienteEndereco">Endereço</label>
+                            <input id="clienteEndereco" type="text" name="endereco" placeholder="Rua, número, bairro...">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <div class="form-section-title">
+                        <span class="section-icon wallet"><i class="fa-solid fa-wallet"></i></span>
+                        <div>
+                            <h3>Controle de fiado</h3>
+                            <p>Defina as condições de crédito do cliente</p>
+                        </div>
+                    </div>
+
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="limiteFiado">Limite de fiado</label>
+                            <div class="money-field"><span>R$</span><input id="limiteFiado" type="number" step="0.01" min="0" name="limite_fiado" value="0"></div>
+                        </div>
+                        <div class="form-group toggle-group">
+                            <label for="ativoFiado">Permitir compras no fiado</label>
+                            <label class="switch">
+                                <input id="ativoFiado" type="checkbox" name="ativo_fiado" checked>
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn-cancelar" id="cancelarModal">Cancelar</button>
+                    <button type="submit" class="btn-salvar"><i class="fa-solid fa-floppy-disk"></i> Salvar Cliente</button>
+                </div>
+            </form>
+        </div>
+    </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/cliente.js' %}"></script>
+{% endblock %}

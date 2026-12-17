@@ -1,0 +1,23 @@
+.cx-status{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:7px 13px;font-size:12px;font-weight:700}
+.cx-status.aberto{background:#dcfce7;color:#15803d}.cx-status.fechado{background:#f1f5f9;color:#64748b}
+.cx-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.cx-panel{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px;box-shadow:0 2px 8px rgba(15,23,42,.04)}
+.cx-panel h2{margin:0 0 4px;font-size:16px;color:#1e293b}.cx-panel p{margin:0 0 14px;font-size:12px;color:#64748b}
+.cx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.cx-form{display:flex;flex-direction:column;gap:10px}
+.cx-form label{font-size:11px;font-weight:700;color:#64748b}
+.cx-form input,.cx-form select,.cx-form textarea{height:40px;border:1px solid #e2e8f0;border-radius:9px;padding:0 12px;font-size:13px;color:#334155;width:100%;box-sizing:border-box;font-family:inherit}
+.cx-form textarea{height:auto;min-height:64px;padding:10px 12px;resize:vertical}
+.cx-row{display:flex;gap:10px}.cx-row>*{flex:1}
+.cx-table{width:100%;border-collapse:collapse;font-size:12px}
+.cx-table th{text-align:left;color:#64748b;font-size:11px;font-weight:700;padding:8px 10px;border-bottom:1px solid #e2e8f0}
+.cx-table td{padding:10px;border-bottom:1px solid #f1f5f9;color:#334155}
+.cx-table .num{text-align:right;white-space:nowrap}
+.cx-pos{color:#15803d;font-weight:700}.cx-neg{color:#dc2626;font-weight:700}
+.cx-tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:10px;font-weight:700}
+.cx-tag.sangria{background:#fff7ed;color:#c2410c}.cx-tag.suprimento{background:#eff6ff;color:#1d4ed8}
+.cx-empty{color:#94a3b8;font-size:12px;padding:14px 0}
+.cx-scroll{overflow-x:auto}
+.cx-diff-box{border-radius:10px;padding:14px;font-size:13px;margin-bottom:4px}
+.cx-diff-box.ok{background:#dcfce7;color:#15803d}.cx-diff-box.sobra{background:#fff7ed;color:#c2410c}.cx-diff-box.falta{background:#fef2f2;color:#b91c1c}
+@media(max-width:640px){.cx-row{flex-direction:column}}

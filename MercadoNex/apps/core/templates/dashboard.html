@@ -1,0 +1,296 @@
+{% extends "base_dashboard.html" %}
+{% load static %}
+
+{% block titulo %}Dashboard - MercadoNex{% endblock %}
+
+{% block cabecalho %}
+<div class="page-heading" id="pageHeading">
+    <h1 id="pageTitle">Painel Inicial</h1>
+    <p id="pageSubtitle">{{ hoje|date:"l, d \d\e F \d\e Y"|capfirst }}</p>
+</div>
+{% endblock %}
+
+{% block conteudo %}
+<section class="dashboard-home dashboard-reference">
+
+    <div class="dashboard-kpis">
+        <article class="dashboard-kpi">
+            <span>Receita hoje</span>
+            <strong>R$ {{ receita_hoje|floatformat:2 }}</strong>
+            <small>{{ vendas_hoje }} venda{{ vendas_hoje|pluralize:"s" }} finalizada{{ vendas_hoje|pluralize:"s" }}</small>
+        </article>
+
+        <article class="dashboard-kpi">
+            <span>Vendas do mês</span>
+            <strong>R$ {{ receita_mes|floatformat:2 }}</strong>
+            <small>{{ vendas_mes }} transação{{ vendas_mes|pluralize:"ões" }} finalizada{{ vendas_mes|pluralize:"s" }}</small>
+        </article>
+
+        <article class="dashboard-kpi">
+            <span>Clientes ativos</span>
+            <strong>{{ clientes_ativos }}</strong>
+            <small>{{ novos_clientes_semana }} novo{{ novos_clientes_semana|pluralize:"s" }} esta semana</small>
+        </article>
+
+        <article class="dashboard-kpi dashboard-kpi-warning">
+            <span>Itens em falta</span>
+            <strong>{{ itens_em_falta }}</strong>
+            <small>Produtos com estoque baixo</small>
+        </article>
+    </div>
+
+    <div class="dashboard-tabs" role="tablist" aria-label="Resumo dos módulos">
+        <button type="button" class="dashboard-tab active" data-tab="produtos" role="tab" aria-selected="true">Gestão de Produtos</button>
+        <button type="button" class="dashboard-tab" data-tab="clientes" role="tab" aria-selected="false">Gestão de Clientes</button>
+        <button type="button" class="dashboard-tab" data-tab="financeiro" role="tab" aria-selected="false">Controle Financeiro</button>
+        <button type="button" class="dashboard-tab" data-tab="relatorios" role="tab" aria-selected="false">Relatórios</button>
+    </div>
+
+    <div class="dashboard-tab-panel active" data-panel="produtos" role="tabpanel">
+        <div class="dashboard-two-col dashboard-products-grid">
+            <article class="dashboard-panel-card">
+                <div class="dashboard-panel-header">
+                    <div>
+                        <h2>Vendas Recentes</h2>
+                        <span>Últimas operações finalizadas</span>
+                    </div>
+                    <span class="dashboard-period">Hoje</span>
+                </div>
+
+                <div class="dashboard-table-wrap">
+                    <table class="dashboard-sales-table">
+                        <thead>
+                            <tr>
+                                <th>Pedido</th>
+                                <th>Cliente</th>
+                                <th>Itens</th>
+                                <th>Total</th>
+                                <th>Hora</th>
+                                <th>Pagamento</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for venda in vendas_recentes %}
+                            <tr>
+                                <td class="dashboard-order">#{{ venda.id }}</td>
+                                <td>{{ venda.cliente.nome|default:"Consumidor Final" }}</td>
+                                <td>{{ venda.total_itens }}</td>
+                                <td><strong>R$ {{ venda.valor_final|floatformat:2 }}</strong></td>
+                                <td>{{ venda.data|date:"H:i" }}</td>
+                                <td><span class="dashboard-payment {{ venda.pagamento_classe }}">{{ venda.pagamento_nome }}</span></td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="6" class="dashboard-empty">Nenhuma venda finalizada recentemente.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </article>
+
+            <article class="dashboard-panel-card">
+                <div class="dashboard-panel-header">
+                    <div>
+                        <h2>Mais Vendidos</h2>
+                        <span>Produtos com maior saída</span>
+                    </div>
+                </div>
+
+                <div class="dashboard-ranking-list">
+                    {% for produto in mais_vendidos %}
+                    <div class="dashboard-ranking-item">
+                        <span class="dashboard-ranking-number">{{ forloop.counter }}</span>
+                        <div>
+                            <strong>{{ produto.produto__nome }}</strong>
+                            <small>{{ produto.produto__categoria|default:"Sem categoria" }} · {{ produto.quantidade_total }} un.</small>
+                        </div>
+                        <b>R$ {{ produto.faturamento|floatformat:2 }}</b>
+                    </div>
+                    {% empty %}
+                    <div class="dashboard-empty">Ainda não há dados de vendas suficientes.</div>
+                    {% endfor %}
+                </div>
+            </article>
+        </div>
+
+        <article class="dashboard-stock-alert">
+            <div class="dashboard-stock-title">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <strong>Estoque Baixo</strong>
+                <span>{{ itens_em_falta }} item{{ itens_em_falta|pluralize:"s" }} precisam de reposição</span>
+            </div>
+            <div class="dashboard-stock-list">
+                {% for produto in estoque_baixo %}
+                <a href="{% url 'produtos' %}?buscar={{ produto.nome|urlencode }}" class="dashboard-stock-item">
+                    <strong>{{ produto.nome }}</strong>
+                    <span>{{ produto.quantidade }} un.</span>
+                    <small>mín. 10</small>
+                </a>
+                {% empty %}
+                <span class="dashboard-no-alert">Nenhum produto com estoque baixo.</span>
+                {% endfor %}
+            </div>
+        </article>
+    </div>
+
+    <div class="dashboard-tab-panel" data-panel="clientes" role="tabpanel" hidden>
+        <div class="dashboard-two-col dashboard-clients-grid">
+            <article class="dashboard-panel-card dashboard-client-card">
+                <div class="dashboard-panel-header">
+                    <div>
+                        <h2>Clientes Frequentes</h2>
+                        <span>Clientes com mais compras registradas</span>
+                    </div>
+                </div>
+                <div class="dashboard-client-list">
+                    {% for cliente in clientes_frequentes %}
+                    <div class="dashboard-client-row">
+                        <span class="dashboard-avatar">{{ cliente.nome|first|upper }}</span>
+                        <div>
+                            <strong>{{ cliente.nome }}</strong>
+                            <small>{{ cliente.visitas }} visita{{ cliente.visitas|pluralize:"s" }} · desde {{ cliente.data_cadastro|date:"M Y" }}</small>
+                        </div>
+                        <b>R$ {{ cliente.total_gasto|floatformat:2 }}</b>
+                    </div>
+                    {% empty %}
+                    <div class="dashboard-empty">Nenhum cliente com compras registradas.</div>
+                    {% endfor %}
+                </div>
+            </article>
+
+            <article class="dashboard-panel-card dashboard-client-card">
+                <div class="dashboard-panel-header">
+                    <div>
+                        <h2>Novos Clientes</h2>
+                        <span>Cadastros mais recentes</span>
+                    </div>
+                </div>
+                <div class="dashboard-client-list">
+                    {% for cliente in clientes_novos %}
+                    <div class="dashboard-client-row">
+                        <span class="dashboard-avatar soft">{{ cliente.nome|first|upper }}</span>
+                        <div>
+                            <strong>{{ cliente.nome }}</strong>
+                            <small>Cadastro em {{ cliente.data_cadastro|date:"d/m/Y" }}</small>
+                        </div>
+                        <span class="dashboard-first-purchase">{{ cliente.primeira_compra }}</span>
+                    </div>
+                    {% empty %}
+                    <div class="dashboard-empty">Nenhum cliente cadastrado.</div>
+                    {% endfor %}
+                </div>
+                <div class="dashboard-client-footer">
+                    <div><strong>{{ clientes_total }}</strong><span>Total</span></div>
+                    <div><strong>{{ clientes_ativos_30d }}</strong><span>Ativos 30d</span></div>
+                    <div><strong>{{ novos_clientes_semana }}</strong><span>Novos semana</span></div>
+                </div>
+            </article>
+        </div>
+    </div>
+
+    <div class="dashboard-tab-panel" data-panel="financeiro" role="tabpanel" hidden>
+        <div class="dashboard-two-col dashboard-finance-grid">
+            <article class="dashboard-panel-card dashboard-week-card">
+                <div class="dashboard-panel-header">
+                    <div>
+                        <h2>Vendas da Semana</h2>
+                        <span>{{ semana_inicio|date:"d" }}–{{ semana_fim|date:"d M Y" }}</span>
+                    </div>
+                </div>
+                <div class="dashboard-week-chart">
+                    {% for dia in vendas_semana %}
+                    <div class="dashboard-week-col">
+                        <div class="dashboard-week-bar-wrap"><div class="dashboard-week-bar" style="height: {{ dia.altura }}%"></div></div>
+                        <span>{{ dia.nome }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="dashboard-finance-summary">
+                    <div><span>Total semana</span><strong>R$ {{ receita_semana|floatformat:2 }}</strong></div>
+                    <div><span>Ticket médio</span><strong>R$ {{ ticket_medio_semana|floatformat:2 }}</strong></div>
+                    <div><span>Transações</span><strong>{{ transacoes_semana }}</strong></div>
+                </div>
+            </article>
+
+            <article class="dashboard-panel-card dashboard-payment-card">
+                <div class="dashboard-panel-header">
+                    <div>
+                        <h2>Formas de Pagamento</h2>
+                        <span>Distribuição das vendas do mês</span>
+                    </div>
+                </div>
+                <div class="dashboard-payments-list">
+                    {% for pagamento in pagamentos_mes %}
+                    <div class="dashboard-payment-row">
+                        <div><span>{{ pagamento.nome }}</span><small>{{ pagamento.percentual }}%</small></div>
+                        <div class="dashboard-progress"><span style="width:{{ pagamento.percentual }}%"></span></div>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="dashboard-profit">
+                    <span>Lucro estimado do mês</span>
+                    <strong>R$ {{ lucro_estimado_mes|floatformat:2 }}</strong>
+                </div>
+            </article>
+        </div>
+    </div>
+
+    <div class="dashboard-tab-panel" data-panel="relatorios" role="tabpanel" hidden>
+        <div class="dashboard-two-col dashboard-reports-grid">
+            <article class="dashboard-panel-card">
+                <div class="dashboard-panel-header">
+                    <div>
+                        <h2>Alertas Inteligentes</h2>
+                        <span>Baseado nos dados recentes do sistema</span>
+                    </div>
+                </div>
+                <div class="dashboard-alert-list">
+                    <div class="dashboard-alert critical">
+                        <i></i><div><strong>Estoque crítico</strong><span>{{ estoque_critico_texto }}</span></div>
+                    </div>
+                    <div class="dashboard-alert success">
+                        <i></i><div><strong>Movimento de vendas</strong><span>{{ vendas_alerta_texto }}</span></div>
+                    </div>
+                    <div class="dashboard-alert warning">
+                        <i></i><div><strong>Ticket médio</strong><span>Ticket médio atual: R$ {{ ticket_medio_mes|floatformat:2 }}.</span></div>
+                    </div>
+                    <div class="dashboard-alert success">
+                        <i></i><div><strong>Clientes</strong><span>{{ clientes_ativos }} clientes ativos no cadastro.</span></div>
+                    </div>
+                </div>
+            </article>
+
+            <article class="dashboard-panel-card">
+                <div class="dashboard-panel-header">
+                    <div>
+                        <h2>Exportar Relatórios</h2>
+                        <span>Arquivos prontos para consulta</span>
+                    </div>
+                </div>
+                <div class="dashboard-report-list">
+                    <button type="button" class="dashboard-report-row" disabled>
+                        <span class="dashboard-report-icon"><i class="fa-regular fa-file-lines"></i></span>
+                        <span><strong>Vendas do Mês</strong><small>{{ vendas_mes }} transações registradas</small></span>
+                        <b>CSV</b>
+                    </button>
+                    <button type="button" class="dashboard-report-row" disabled>
+                        <span class="dashboard-report-icon"><i class="fa-regular fa-file-lines"></i></span>
+                        <span><strong>Controle de Estoque</strong><small>{{ produtos_total }} produtos cadastrados</small></span>
+                        <b>CSV</b>
+                    </button>
+                    <button type="button" class="dashboard-report-row" disabled>
+                        <span class="dashboard-report-icon"><i class="fa-regular fa-file-lines"></i></span>
+                        <span><strong>Fluxo de Caixa</strong><small>Resumo dos últimos 30 dias</small></span>
+                        <b>CSV</b>
+                    </button>
+                    <button type="button" class="dashboard-report-row" disabled>
+                        <span class="dashboard-report-icon"><i class="fa-regular fa-file-lines"></i></span>
+                        <span><strong>Clientes Ativos</strong><small>Cadastro e movimentações</small></span>
+                        <b>CSV</b>
+                    </button>
+                </div>
+            </article>
+        </div>
+    </div>
+
+</section>
+{% endblock %}

@@ -1,0 +1,514 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="description"
+          content="MercadoNex - Painel de Gestão">
+
+    <title>
+        {% block titulo %}
+            MercadoNex
+        {% endblock %}
+        | MercadoNex
+    </title>
+
+    <link
+        rel="stylesheet"
+        href="{% static 'css/dashboard.css' %}">
+
+    {% block estilos %}
+    {% endblock %}
+
+    <link
+        rel="stylesheet"
+        href="{% static 'css/notificacoes.css' %}">
+
+    <link
+        rel="icon"
+        type="image/png"
+        href="{% static 'img/favicon_mercadonex.png' %}">
+
+</head>
+
+
+<body>
+
+<div class="app-shell">
+
+    <!-- =====================================================
+         OVERLAY MOBILE
+    ====================================================== -->
+
+    <div
+        class="sidebar-overlay"
+        id="sidebarOverlay">
+    </div>
+
+
+    <!-- =====================================================
+         SIDEBAR
+    ====================================================== -->
+
+    <aside
+        class="sidebar"
+        id="sidebar">
+
+        <!-- =================================================
+             LOGO
+        ================================================== -->
+
+        <div class="sidebar-brand">
+
+            <a
+                href="{% url 'dashboard' %}"
+                class="brand-link"
+                aria-label="Ir para o Painel Inicial">
+
+                <div class="brand-icon">
+
+                    <img
+                        src="{% static 'img/Logo.jpeg' %}"
+                        alt="MercadoNex">
+
+                </div>
+
+                <div class="brand-text">
+
+                    <strong>
+                        MercadoNex
+                    </strong>
+
+                    <span>
+                        Gestão Simples
+                    </span>
+
+                </div>
+
+            </a>
+
+
+            <button
+                class="mobile-close"
+                id="mobileClose"
+                type="button"
+                aria-label="Fechar menu">
+
+                <i class="fa-solid fa-xmark"></i>
+
+            </button>
+
+        </div>
+
+
+        <!-- =================================================
+             NAVEGAÇÃO
+        ================================================== -->
+
+        <nav
+            class="main-navigation"
+            aria-label="Navegação principal">
+
+
+            <!-- =================================================
+                 DASHBOARD
+            ================================================== -->
+
+            <div class="nav-group">
+
+                <span class="nav-group-title">
+                    Dashboard
+                </span>
+
+
+                <!-- PAINEL INICIAL -->
+
+                <a
+                    href="{% url 'dashboard' %}"
+                    class="nav-item"
+                    data-page="dashboard">
+
+                    <span class="nav-icon">
+
+                        <i class="fa-solid fa-grid-2"></i>
+
+                    </span>
+
+                    <span class="nav-label">
+                        Painel Inicial
+                    </span>
+
+                </a>
+
+
+                <!-- PRODUTOS -->
+
+                <a
+                    href="{% url 'produtos' %}"
+                    class="nav-item"
+                    data-page="produtos">
+
+                    <span class="nav-icon">
+
+                        <i class="fa-solid fa-box"></i>
+
+                    </span>
+
+                    <span class="nav-label">
+                        Gestão de Produtos
+                    </span>
+
+                </a>
+
+
+                <!-- CLIENTES -->
+
+                <a
+                    href="{% url 'clientes' %}"
+                    class="nav-item"
+                    data-page="clientes">
+
+                    <span class="nav-icon">
+
+                        <i class="fa-solid fa-users"></i>
+
+                    </span>
+
+                    <span class="nav-label">
+                        Gestão de Clientes
+                    </span>
+
+                </a>
+
+
+                <!-- FINANCEIRO -->
+
+                <a
+                    href="{% url 'financeiro:financeiro' %}"
+                    class="nav-item"
+                    data-page="financeiro"
+                    title="financeiro">
+
+                    <span class="nav-icon">
+
+                        <i class="fa-solid fa-chart-line"></i>
+
+                    </span>
+
+                    <span class="nav-label">
+                        Controle Financeiro
+                    </span>
+                </a>
+
+
+                <!-- RELATÓRIOS -->
+
+                <a
+                    href="{% url 'relatorios' %}"
+                    class="nav-item"
+                    data-page="relatorios">
+
+                    <span class="nav-icon">
+                        <i class="fa-solid fa-file-chart-column"></i>
+                    </span>
+
+                    <span class="nav-label">
+                        Relatórios 
+                    </span>
+                </a>
+
+            </div>
+
+
+            <!-- =================================================
+                 SISTEMA
+            ================================================== -->
+
+            <div class="nav-group">
+
+                <span class="nav-group-title">
+                    Sistema
+                </span>
+
+
+                <!-- VENDAS -->
+
+                <a
+                    href="{% url 'vendas' %}"
+                    class="nav-item disabled-nav"
+                    data-page="vendas">
+
+                    <span class="nav-icon">
+
+                        <i class="fa-solid fa-cart-shopping"></i>
+
+                    </span>
+
+                    <span class="nav-label">
+                        Vendas
+                    </span>
+                </a>
+
+                
+
+
+                <!-- ESTOQUE -->
+
+                <a
+                    href="{% url 'estoque' %}"
+                    class="nav-item disabled-nav"
+                    data-page="estoque">
+
+                    <span class="nav-icon">
+
+                        <i class="fa-solid fa-warehouse"></i>
+
+                    </span>
+
+                    <span class="nav-label">
+                        Estoque
+                    </span>
+                    
+                </a>
+
+
+                <!-- CONFIGURAÇÕES -->
+
+                <a
+                    href="{% url 'configuracoes' %}"
+                    class="nav-item disabled-nav"
+                    data-page="configuracoes">
+
+                    <span class="nav-icon">
+
+                        <i class="fa-solid fa-gear"></i>
+
+                    </span>
+
+                    <span class="nav-label">
+                        Configurações
+                    </span>
+
+                </a>
+
+            </div>
+
+        </nav>
+
+
+        <!-- =====================================================
+             USUÁRIO
+        ====================================================== -->
+
+        <div class="sidebar-bottom">
+
+            <div class="user-card">
+
+                <div class="user-avatar">
+
+                    {{ request.user.first_name|default:request.user.username|first|upper }}
+
+                </div>
+
+
+                <div class="user-info">
+
+                    <strong>
+
+                        {{ request.user.get_full_name|default:request.user.username }}
+
+                    </strong>
+
+                    <span>
+                        Administrador
+                    </span>
+
+                </div>
+
+
+                <button
+                    class="user-menu-button"
+                    id="userMenuButton"
+                    type="button"
+                    aria-label="Abrir opções do usuário"
+                    aria-expanded="false">
+
+                    <i class="fa-solid fa-ellipsis-vertical"></i>
+
+                </button>
+
+            </div>
+
+
+            <!-- MENU DO USUÁRIO -->
+
+            <div
+                class="user-menu"
+                id="userMenu">
+
+                <a
+                    href="{% url 'perfil' %}"
+                    class="user-menu-link">
+
+                    <i class="fa-regular fa-user"></i>
+
+                    <span>
+                        Meu Perfil
+                    </span>
+
+                </a>
+
+
+                <a
+                    href="{% url 'logout' %}"
+                    class="user-menu-link logout-link">
+
+                    <i class="fa-solid fa-right-from-bracket"></i>
+
+                    <span>
+                        Sair
+                    </span>
+
+                </a>
+
+            </div>
+
+        </div>
+
+    </aside>
+
+
+    <!-- =====================================================
+         MAIN
+         IMPORTANTE:
+         Aqui entra o conteúdo de cada página.
+    ====================================================== -->
+
+    <main class="main-content">
+
+
+        <!-- =================================================
+             TOPBAR
+        ================================================== -->
+
+        <header class="topbar">
+
+            <div class="topbar-left">
+
+                <button
+                    class="mobile-menu-button"
+                    id="mobileMenuButton"
+                    type="button"
+                    aria-label="Abrir menu">
+
+                    <i class="fa-solid fa-bars"></i>
+
+                </button>
+
+
+                <div
+                    class="page-heading"
+                    id="pageHeading">
+
+                    {% block cabecalho %}
+
+                    <h1 id="pageTitle">
+                        MercadoNex
+                    </h1>
+
+                    <p id="pageSubtitle">
+                        Sistema de gestão do seu mercadinho
+                    </p>
+
+                    {% endblock %}
+
+                </div>
+
+            </div>
+
+
+            <div class="topbar-actions">
+
+                <div class="notification-wrapper" id="notificationWrapper">
+
+                    <button
+                        class="notification-button"
+                        id="notificationButton"
+                        type="button"
+                        aria-label="Notificações"
+                        aria-expanded="false"
+                        aria-controls="notificationPanel">
+
+                        <i class="fa-regular fa-bell"></i>
+
+                        <span class="notification-dot" id="notificationDot"></span>
+
+                    </button>
+
+                    <section
+                        class="notification-panel"
+                        id="notificationPanel"
+                        aria-label="Central de notificações"
+                        hidden>
+
+                        <div class="notification-panel-header">
+                            <div>
+                                <strong>Notificações</strong>
+                                <span id="notificationCountLabel">0 não lidas</span>
+                            </div>
+                            <button type="button" id="markAllNotifications">Marcar todas como lidas</button>
+                        </div>
+
+                        <div class="notification-list" id="notificationList">
+                            <div class="notification-loading">Carregando notificações...</div>
+                        </div>
+
+                    </section>
+
+                </div>
+
+            </div>
+
+        </header>
+
+
+        <!-- =================================================
+             CONTEÚDO DA PÁGINA
+        ================================================== -->
+
+        <div class="content-area">
+
+            {% block conteudo %}
+            {% endblock %}
+
+        </div>
+
+    </main>
+
+</div>
+
+<script
+    src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/js/all.min.js">
+</script>
+<script
+    src="{% static 'js/dashboard.js' %}">
+</script>
+<script
+    src="{% static 'js/notificacoes.js' %}">
+</script>
+
+
+{% block scripts %}
+{% endblock %}
+
+
+</body>
+
+</html>
