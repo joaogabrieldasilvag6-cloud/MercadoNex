@@ -9,4 +9,5 @@ urlpatterns = [
     path("json/<int:id>/", views.cliente_json, name="cliente_json"),
     path("bloquear/<int:id>/", views.alternar_bloqueio_cliente, name="alternar_bloqueio_cliente"),
     path("fiado/<int:id>/quitar/", views.quitar_fiado_cliente, name="quitar_fiado_cliente"),
+
 ]

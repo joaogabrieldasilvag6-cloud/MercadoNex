@@ -1,6 +1,7 @@
 from django.db import models
 from apps.core.models import Mercadinho
 
+
 class Produto(models.Model):
     nome = models.CharField(max_length=100)
     categoria = models.CharField(max_length=50)
@@ -24,9 +25,6 @@ class Produto(models.Model):
 
 
 
-
-
-
 class Estoque(models.Model):
     produto = models.ForeignKey(
         Produto,
@@ -46,4 +44,3 @@ class Estoque(models.Model):
 
     def __str__(self):
         return self.produto.nome
-

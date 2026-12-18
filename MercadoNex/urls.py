@@ -18,6 +18,8 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from rest_framework.authtoken.views import obtain_auth_token
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -31,6 +33,18 @@ urlpatterns = [
     path("financeiro/", include("apps.financeiro.urls")),
     path('estoque/', include('apps.estoque.urls')),
     path('notificacoes/', include('apps.notificacoes.urls')),
+
+    path('api/token/', obtain_auth_token, name='api_token'),
+    path('api/clientes/', include('apps.clientes.api_urls')),
+    path('api/produtos/', include('apps.produtos.api_urls')),
+    path('api/categorias/', include('apps.produtos.api_categorias_urls')),
+    path('api/fornecedores/', include('apps.produtos.api_fornecedores_urls')),
+    path('api/estoque/', include('apps.estoque.api_urls')),
+    path('api/compras/', include('apps.compras.api_urls')),
+    path('api/vendas/', include('apps.vendas.api_urls')),
+
+    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
+    path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
 ]
 
 if settings.DEBUG:
