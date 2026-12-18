@@ -1,6 +1,8 @@
 from django.db import models
+from django.conf import settings
 from apps.clientes.models import Cliente
 from apps.produtos.models import Produto
+
 
 class Venda(models.Model):
 
@@ -31,3 +33,20 @@ class ItemVenda(models.Model):
 
     def __str__(self):
         return f"{self.produto.nome} ({self.quantidade})"
+
+
+
+class EstornoVenda(models.Model):
+
+    STATUS = [ ("PENDENTE", "Pendente"), ("CONCLUIDO", "Concluído"),]
+    venda = models.OneToOneField( Venda, on_delete=models.PROTECT,related_name="estorno" )
+    valor = models.DecimalField( max_digits=10,  decimal_places=2 )
+    status = models.CharField( max_length=20,  choices=STATUS, default="PENDENTE")
+    solicitado_por = models.ForeignKey(  settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,  null=True, related_name="estornos_solicitados" )
+    confirmado_por = models.ForeignKey( settings.AUTH_USER_MODEL,on_delete=models.SET_NULL, null=True, blank=True, related_name="estornos_confirmados" )
+    data_solicitacao = models.DateTimeField(auto_now_add=True)
+    data_confirmacao = models.DateTimeField(    null=True,    blank=True)
+    observacao = models.TextField(  blank=True)
+
+    def __str__(self):
+        return f"Estorno da venda #{self.venda_id} - {self.status}"

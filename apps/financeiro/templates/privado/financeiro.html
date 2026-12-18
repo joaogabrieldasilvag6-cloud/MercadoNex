@@ -235,6 +235,57 @@
             </table>
         </div>
     </article>
+
+
+    <article class="finance-panel finance-estornos-panel">
+        <div class="finance-panel-header">
+            <div>
+                <span class="finance-section-label">DEVOLUÇÕES</span>
+                <h2>Estornos de vendas</h2>
+                <p>Acompanhe e confirme os reembolsos das vendas canceladas.</p>
+            </div>
+        </div>
+
+        <div class="finance-estornos-list">
+            {% for estorno in estornos %}
+            <div class="finance-estorno-item">
+                <div class="finance-estorno-info">
+                    <strong>Venda #{{ estorno.venda.id }}</strong>
+                    <span>Pagamento: {{ estorno.venda.get_forma_pagamento_display }}</span>
+                    <span>Solicitado por: {{ estorno.solicitado_por }}</span>
+                    <span>Data: {{ estorno.data_solicitacao|date:"d/m/Y H:i" }}</span>
+                </div>
+
+                <div class="finance-estorno-valor">
+                    <strong>R$ {{ estorno.valor|floatformat:2 }}</strong>
+
+                    {% if estorno.status == "PENDENTE" %}
+                        <span class="finance-estorno-status pending">Pendente</span>
+                    {% else %}
+                        <span class="finance-estorno-status completed">Concluído</span>
+                        <small>Confirmado por: {{ estorno.confirmado_por }}</small>
+                    {% endif %}
+                </div>
+
+                {% if estorno.status == "PENDENTE" %}
+                <form method="post" action="{% url 'confirmar_estorno' estorno.venda.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="finance-estorno-confirm">
+                        Confirmar devolução
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+            {% empty %}
+            <div class="finance-estornos-empty">
+                <i class="fa-solid fa-receipt"></i>
+                <strong>Nenhum estorno registrado</strong>
+                <span>Os estornos das vendas canceladas aparecerão aqui.</span>
+            </div>
+            {% endfor %}
+        </div>
+    </article>
+
 </section>
 
 <div class="finance-modal-backdrop" data-modal aria-hidden="true">

@@ -1,0 +1,82 @@
+{% extends "base_dashboard.html" %}
+{% load static %}
+
+{% block titulo %}Caixa #{{ sessao.pk }}{% endblock %}
+
+{% block estilos %}
+<link rel="stylesheet" href="{% static 'css/financeiro.css' %}">
+<link rel="stylesheet" href="{% static 'css/caixa.css' %}">
+{% endblock %}
+
+{% block cabecalho %}
+<div class="finance-page-heading">
+    <div>
+        <span class="finance-eyebrow">CONTROLE DE CAIXA</span>
+        <h1>Caixa #{{ sessao.pk }}</h1>
+        <p>Aberto em {{ sessao.aberto_em|date:"d/m/Y H:i" }}{% if sessao.fechado_em %} e fechado em {{ sessao.fechado_em|date:"d/m/Y H:i" }}{% endif %}.</p>
+    </div>
+    <div class="finance-heading-actions">
+        <a href="{% url 'caixa:caixa' %}" class="finance-btn finance-btn-secondary">← Voltar ao caixa</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block conteudo %}
+<section class="financeiro-page">
+
+    {% if messages %}
+    <div class="finance-messages" aria-live="polite">
+        {% for message in messages %}
+        <div class="finance-message {{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if sessao.status == 'FECHADO' %}
+    <article class="cx-panel">
+        <h2>Conferência do fechamento</h2>
+        <p>Aberto por {{ sessao.aberto_por.get_username|default:"—" }} · fechado por {{ sessao.fechado_por.get_username|default:"—" }}.</p>
+        <div class="cx-diff-box {% if sessao.diferenca == 0 %}ok{% elif sessao.diferenca > 0 %}sobra{% else %}falta{% endif %}">
+            Esperado: <strong>R$ {{ sessao.valor_esperado|floatformat:2 }}</strong> ·
+            Contado: <strong>R$ {{ sessao.valor_contado|floatformat:2 }}</strong> ·
+            {% if sessao.diferenca == 0 %}Sem diferença
+            {% elif sessao.diferenca > 0 %}Sobra de <strong>R$ {{ sessao.diferenca|floatformat:2 }}</strong>
+            {% else %}Falta de <strong>R$ {{ sessao.diferenca|floatformat:2 }}</strong>{% endif %}
+        </div>
+        {% if sessao.observacao %}<p style="margin-top:10px">Observação: {{ sessao.observacao }}</p>{% endif %}
+    </article>
+    {% else %}
+    <article class="cx-panel">
+        <h2>Caixa ainda aberto</h2>
+        <p>Os valores abaixo são parciais e mudam a cada venda.</p>
+    </article>
+    {% endif %}
+
+    {% include "privado/_caixa_resumo.html" %}
+
+    <article class="cx-panel">
+        <h2>Movimentos do caixa</h2>
+        {% if movimentos %}
+        <div class="cx-scroll">
+            <table class="cx-table">
+                <thead><tr><th>Hora</th><th>Tipo</th><th>Motivo</th><th>Usuário</th><th class="num">Valor</th></tr></thead>
+                <tbody>
+                    {% for mov in movimentos %}
+                    <tr>
+                        <td>{{ mov.criado_em|date:"d/m H:i" }}</td>
+                        <td><span class="cx-tag {{ mov.tipo|lower }}">{{ mov.get_tipo_display }}</span></td>
+                        <td>{{ mov.motivo }}</td>
+                        <td>{{ mov.usuario.get_username|default:"—" }}</td>
+                        <td class="num">R$ {{ mov.valor|floatformat:2 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="cx-empty">Nenhuma sangria ou suprimento neste caixa.</div>
+        {% endif %}
+    </article>
+
+</section>
+{% endblock %}

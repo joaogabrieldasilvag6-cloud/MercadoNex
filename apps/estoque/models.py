@@ -6,12 +6,13 @@ from apps.produtos.models import Produto
 
 class MovimentacaoEstoque(models.Model):
     TIPOS = (
-        ("entrada", "Entrada"),
-        ("saida", "Saída"),
-        ("ajuste", "Ajuste"),
-    )
-
+    ("entrada", "Entrada"),
+    ("saida", "Saída"),
+    ("ajuste", "Ajuste"),
+    ("devolucao", "Devolução"),
+)
     produto = models.ForeignKey(Produto, on_delete=models.CASCADE, related_name="movimentacoes_estoque")
+    venda_id = models.PositiveIntegerField( null=True, blank=True)
     tipo = models.CharField(max_length=10, choices=TIPOS)
     quantidade = models.PositiveIntegerField(default=0)
     estoque_anterior = models.PositiveIntegerField(default=0)
@@ -19,6 +20,8 @@ class MovimentacaoEstoque(models.Model):
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     observacao = models.CharField(max_length=200, blank=True)
     data_movimentacao = models.DateTimeField(auto_now_add=True)
+
+
 
     class Meta:
         ordering = ["-data_movimentacao", "-id"]

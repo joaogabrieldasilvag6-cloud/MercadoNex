@@ -1,0 +1,167 @@
+{% extends "base_dashboard.html" %}
+{% load static %}
+
+{% block titulo %}Caixa{% endblock %}
+
+{% block estilos %}
+<link rel="stylesheet" href="{% static 'css/financeiro.css' %}">
+<link rel="stylesheet" href="{% static 'css/caixa.css' %}">
+{% endblock %}
+
+{% block cabecalho %}
+<div class="finance-page-heading">
+    <div>
+        <span class="finance-eyebrow">CONTROLE DE CAIXA</span>
+        <h1>Caixa</h1>
+        <p>Abertura, sangria, suprimento e fechamento com conferência do dinheiro.</p>
+    </div>
+    <div class="finance-heading-actions">
+        {% if sessao %}
+        <span class="cx-status aberto"><i class="fa-solid fa-circle"></i> Caixa aberto</span>
+        {% else %}
+        <span class="cx-status fechado"><i class="fa-solid fa-circle"></i> Caixa fechado</span>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block conteudo %}
+<section class="financeiro-page">
+
+    {% if messages %}
+    <div class="finance-messages" aria-live="polite">
+        {% for message in messages %}
+        <div class="finance-message {{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if sem_mercado %}
+    <article class="cx-panel">
+        <h2>Usuário sem mercado</h2>
+        <p>Seu usuário ainda não está vinculado a um mercado. Peça ao administrador para configurar o seu perfil.</p>
+    </article>
+
+    {% elif not sessao %}
+    <article class="cx-panel">
+        <h2>Abrir caixa</h2>
+        <p>Informe o troco inicial que está na gaveta para começar o turno.</p>
+        <form method="post" action="{% url 'caixa:abrir' %}" class="cx-form">
+            {% csrf_token %}
+            <label for="valor_abertura">Troco inicial (R$)</label>
+            <input id="valor_abertura" name="valor_abertura" type="text" inputmode="decimal" placeholder="0,00" value="0,00" required>
+            <label for="obs_abertura">Observação (opcional)</label>
+            <textarea id="obs_abertura" name="observacao" maxlength="500"></textarea>
+            <button type="submit" class="finance-btn finance-btn-primary">Abrir caixa</button>
+        </form>
+    </article>
+
+    {% else %}
+    <article class="cx-panel">
+        <h2>Caixa #{{ sessao.pk }}</h2>
+        <p>Aberto em {{ sessao.aberto_em|date:"d/m/Y H:i" }} por {{ sessao.aberto_por.get_username|default:"—" }}.</p>
+    </article>
+
+    {% include "privado/_caixa_resumo.html" %}
+
+    <div class="cx-grid">
+        <article class="cx-panel">
+            <h2>Sangria ou suprimento</h2>
+            <p>Sangria retira dinheiro do caixa. Suprimento adiciona troco.</p>
+            <form method="post" action="{% url 'caixa:movimento' %}" class="cx-form">
+                {% csrf_token %}
+                <div class="cx-row">
+                    <div>
+                        <label for="tipo_mov">Tipo</label>
+                        <select id="tipo_mov" name="tipo">
+                            <option value="SANGRIA">Sangria (retirada)</option>
+                            <option value="SUPRIMENTO">Suprimento (reforço)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="valor_mov">Valor (R$)</label>
+                        <input id="valor_mov" name="valor" type="text" inputmode="decimal" placeholder="0,00" required>
+                    </div>
+                </div>
+                <label for="motivo_mov">Motivo</label>
+                <input id="motivo_mov" name="motivo" type="text" maxlength="200" placeholder="Ex.: depósito no cofre" required>
+                <button type="submit" class="finance-btn finance-btn-secondary">Registrar movimento</button>
+            </form>
+        </article>
+
+        <article class="cx-panel">
+            <h2>Fechar caixa</h2>
+            <p>Conte o dinheiro da gaveta e informe o valor. O sistema compara com o esperado.</p>
+            {% if pode_fechar %}
+            <form method="post" action="{% url 'caixa:fechar' %}" class="cx-form" onsubmit="return confirm('Deseja fechar o caixa agora?')">
+                {% csrf_token %}
+                <label for="valor_contado">Dinheiro contado (R$)</label>
+                <input id="valor_contado" name="valor_contado" type="text" inputmode="decimal" placeholder="0,00" required>
+                <label for="obs_fechamento">Observação (opcional)</label>
+                <textarea id="obs_fechamento" name="observacao" maxlength="500"></textarea>
+                <button type="submit" class="finance-btn finance-btn-primary">Fechar caixa</button>
+            </form>
+            {% else %}
+            <div class="cx-empty">Somente quem abriu o caixa ou um gerente pode fechá-lo.</div>
+            {% endif %}
+        </article>
+    </div>
+
+    <article class="cx-panel">
+        <h2>Movimentos do caixa</h2>
+        <p>Sangrias e suprimentos deste turno.</p>
+        {% if movimentos %}
+        <div class="cx-scroll">
+            <table class="cx-table">
+                <thead><tr><th>Hora</th><th>Tipo</th><th>Motivo</th><th>Usuário</th><th class="num">Valor</th></tr></thead>
+                <tbody>
+                    {% for mov in movimentos %}
+                    <tr>
+                        <td>{{ mov.criado_em|date:"H:i" }}</td>
+                        <td><span class="cx-tag {{ mov.tipo|lower }}">{{ mov.get_tipo_display }}</span></td>
+                        <td>{{ mov.motivo }}</td>
+                        <td>{{ mov.usuario.get_username|default:"—" }}</td>
+                        <td class="num">R$ {{ mov.valor|floatformat:2 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="cx-empty">Nenhum movimento registrado neste turno.</div>
+        {% endif %}
+    </article>
+    {% endif %}
+
+    {% if not sem_mercado %}
+    <article class="cx-panel">
+        <h2>{% if pode_gerir %}Histórico de caixas{% else %}Meus últimos caixas{% endif %}</h2>
+        <p>Caixas já fechados, com a conferência do dinheiro.</p>
+        {% if historico %}
+        <div class="cx-scroll">
+            <table class="cx-table">
+                <thead><tr><th>Caixa</th><th>Aberto em</th><th>Fechado em</th><th>Operador</th><th class="num">Esperado</th><th class="num">Contado</th><th class="num">Diferença</th><th></th></tr></thead>
+                <tbody>
+                    {% for item in historico %}
+                    <tr>
+                        <td>#{{ item.pk }}</td>
+                        <td>{{ item.aberto_em|date:"d/m/Y H:i" }}</td>
+                        <td>{{ item.fechado_em|date:"d/m/Y H:i" }}</td>
+                        <td>{{ item.aberto_por.get_username|default:"—" }}</td>
+                        <td class="num">R$ {{ item.valor_esperado|floatformat:2 }}</td>
+                        <td class="num">R$ {{ item.valor_contado|floatformat:2 }}</td>
+                        <td class="num {% if item.diferenca < 0 %}cx-neg{% elif item.diferenca > 0 %}cx-pos{% endif %}">R$ {{ item.diferenca|floatformat:2 }}</td>
+                        <td class="num"><a href="{% url 'caixa:detalhe' item.pk %}">Ver</a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="cx-empty">Nenhum caixa fechado ainda.</div>
+        {% endif %}
+    </article>
+    {% endif %}
+
+</section>
+{% endblock %}

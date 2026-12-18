@@ -2,6 +2,8 @@ from django.shortcuts import render
 from .models import Venda, ItemVenda
 from apps.clientes.models import Cliente
 from apps.produtos.models import Produto
+from apps.estoque.models import MovimentacaoEstoque
+from apps.vendas.models import EstornoVenda
 
 import json
 from decimal import Decimal, InvalidOperation
@@ -9,15 +11,23 @@ from django.utils import timezone
 from datetime import timedelta
 from django.db import transaction
 from django.db.models import Sum
+
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
+from django.contrib import messages
+from django.utils import timezone
+
+
+
+
 
 @login_required
 def vendas(request):
     clientes = Cliente.objects.all().order_by("nome")
     produtos = Produto.objects.filter(status=True).order_by("nome")
+
     categorias = list(
         Produto.objects.filter(status=True)
         .exclude(categoria="")
@@ -27,18 +37,41 @@ def vendas(request):
     )
 
     hoje = timezone.localdate()
-    vendas_hoje = Venda.objects.filter(status="FINALIZADA", data__date=hoje)
-    faturamento_hoje = vendas_hoje.aggregate(total=Sum("valor_final"))["total"] or Decimal("0.00")
-    itens_hoje = ItemVenda.objects.filter(venda__in=vendas_hoje).aggregate(total=Sum("quantidade"))["total"] or 0
+    vendas_hoje = Venda.objects.filter(
+        status="FINALIZADA",
+        data__date=hoje
+    )
+
+    faturamento_hoje = vendas_hoje.aggregate(
+        total=Sum("valor_final")
+    )["total"] or Decimal("0.00")
+
+    itens_hoje = ItemVenda.objects.filter(
+        venda__in=vendas_hoje
+    ).aggregate(total=Sum("quantidade"))["total"] or 0
 
     emojis = {
-        "bebidas": "🥤", "mercearia": "🛒", "padaria": "🥖", "higiene": "🧴",
-        "limpeza": "🧹", "frios": "🧀", "laticínios": "🥛", "laticinios": "🥛",
-        "carnes": "🥩", "hortifruti": "🥬", "frutas": "🍎", "verduras": "🥬",
-        "doces": "🍫", "congelados": "🧊", "pet": "🐾", "outros": "📦",
+        "bebidas": "🥤", "mercearia": "🛒", "padaria": "🥖",
+        "higiene": "🧴", "limpeza": "🧹", "frios": "🧀",
+        "laticínios": "🥛", "laticinios": "🥛", "carnes": "🥩",
+        "hortifruti": "🥬", "frutas": "🍎", "verduras": "🥬",
+        "doces": "🍫", "congelados": "🧊", "pet": "🐾",
+        "outros": "📦",
     }
+
     for produto in produtos:
-        produto.emoji = emojis.get(produto.categoria.strip().lower(), "🛒")
+        produto.emoji = emojis.get(
+            produto.categoria.strip().lower(),
+            "🛒"
+        )
+
+    estornos = EstornoVenda.objects.select_related(
+        "venda",
+        "solicitado_por",
+        "confirmado_por"
+    ).order_by("-data_solicitacao")
+
+    historico_vendas = Venda.objects.select_related( "cliente").prefetch_related ("itens__produto").order_by("-data")
 
     return render(request, "privado/vendas.html", {
         "clientes": clientes,
@@ -47,6 +80,8 @@ def vendas(request):
         "faturamento_hoje": faturamento_hoje,
         "vendas_hoje": vendas_hoje.count(),
         "itens_hoje": itens_hoje,
+        "estornos": estornos,
+        "historico_vendas": historico_vendas,
     })
 
 
@@ -143,9 +178,11 @@ def finalizar_venda(request):
             fiado_pago=(forma_pagamento != "FIADO"),
         )
 
+
         for produto_id, quantidade in itens_normalizados.items():
             produto = produtos_bloqueados[produto_id]
             preco = Decimal(produto.preco_venda)
+
             ItemVenda.objects.create(
                 venda=venda,
                 produto=produto,
@@ -153,8 +190,29 @@ def finalizar_venda(request):
                 preco_unitario=preco,
                 subtotal=(preco * quantidade).quantize(Decimal("0.01")),
             )
+
+            # Registra o estoque antes da venda
+            estoque_anterior = produto.quantidade
+
+            # Atualiza o estoque
             produto.quantidade -= quantidade
-            produto.save(update_fields=["quantidade", "data_atualizacao"])
+
+            produto.save(
+                update_fields=["quantidade", "data_atualizacao"]
+            )
+
+            # Registra a saída no histórico de movimentações
+            MovimentacaoEstoque.objects.create(
+                produto=produto,
+                tipo="saida",
+                quantidade=quantidade,
+                estoque_anterior=estoque_anterior,
+                estoque_novo=produto.quantidade,
+                usuario=request.user,
+                venda_id=venda.id,
+                observacao=f"Saída referente à venda #{venda.id}"
+            )
+
 
         # A dívida do cliente é atualizada somente depois que a venda e os itens foram criados.
         if forma_pagamento == "FIADO":
@@ -221,3 +279,188 @@ def quitar_fiado(request, venda_id):
         "valor_pago": str(venda.valor_final),
         "novo_saldo_fiado": str(novo_saldo),
     })
+
+
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def cancelar_venda(request, venda_id):
+    venda = get_object_or_404(
+        Venda.objects.select_for_update().select_related("cliente"),
+        pk=venda_id
+    )
+
+    if venda.status == "CANCELADA":
+        messages.warning(request, "Esta venda já foi cancelada.")
+        return redirect("vendas")
+
+    if venda.status != "FINALIZADA":
+        messages.error(
+            request,
+            "Somente vendas finalizadas podem ser canceladas."
+        )
+        return redirect("vendas")
+
+    # Verifica e bloqueia o cliente quando houver reversão de fiado.
+    cliente = None
+    novo_saldo_fiado = None
+
+    if venda.forma_pagamento == "FIADO" and not venda.fiado_pago:
+
+        if not venda.cliente_id:
+            messages.error(
+                request,
+                "Não foi possível cancelar: a venda fiada não possui cliente."
+            )
+            return redirect("vendas")
+
+        cliente = get_object_or_404(
+            Cliente.objects.select_for_update(),
+            pk=venda.cliente_id
+        )
+
+        saldo_atual = Decimal(cliente.saldo_fiado)
+        valor_venda = Decimal(venda.valor_final)
+
+        if saldo_atual < valor_venda:
+            messages.error(
+                request,
+                "Não foi possível reverter o fiado: "
+                "o saldo atual do cliente é inferior ao valor da venda."
+            )
+            return redirect("vendas")
+
+        novo_saldo_fiado = (
+            saldo_atual - valor_venda
+        ).quantize(Decimal("0.01"))
+
+    # Recupera os itens da venda.
+    itens = list(venda.itens.all())
+
+    # Bloqueia os produtos em ordem de identificação.
+    produto_ids = [item.produto_id for item in itens]
+
+    produtos = {
+        produto.pk: produto
+        for produto in Produto.objects.select_for_update()
+        .filter(pk__in=produto_ids)
+        .order_by("pk")
+    }
+
+    if len(produtos) != len(set(produto_ids)):
+        messages.error(
+            request,
+            "Não foi possível cancelar: um ou mais produtos não foram encontrados."
+        )
+        return redirect("vendas")
+
+    # Devolve os produtos ao estoque.
+    for item in itens:
+        produto = produtos[item.produto_id]
+
+        estoque_anterior = produto.quantidade
+        produto.quantidade += item.quantidade
+
+        produto.save(update_fields=[
+            "quantidade",
+            "data_atualizacao"
+        ])
+
+        MovimentacaoEstoque.objects.create(
+            produto=produto,
+            tipo="devolucao",
+            quantidade=item.quantidade,
+            estoque_anterior=estoque_anterior,
+            estoque_novo=produto.quantidade,
+            usuario=request.user,
+            venda_id=venda.id,
+            observacao=(
+                f"Devolução referente ao cancelamento da venda #{venda.id}"
+            )
+        )
+
+    # Reverte o saldo do fiado ainda não quitado.
+    if novo_saldo_fiado is not None:
+        cliente.saldo_fiado = novo_saldo_fiado
+        cliente.save(update_fields=["saldo_fiado"])
+
+    # Solicita estorno para pagamentos já realizados.
+    precisa_estorno = (
+        venda.forma_pagamento != "FIADO"
+        or venda.fiado_pago
+    )
+
+    if precisa_estorno:
+        EstornoVenda.objects.get_or_create(
+            venda=venda,
+            defaults={
+                "valor": venda.valor_final,
+                "status": "PENDENTE",
+                "solicitado_por": request.user,
+                "observacao": (
+                    f"Estorno referente ao cancelamento da venda #{venda.id}."
+                )
+            }
+        )
+
+    # Atualiza o status da venda.
+    venda.status = "CANCELADA"
+    venda.save(update_fields=["status"])
+
+    messages.success(
+        request,
+        f"Venda #{venda.id} cancelada e estoque atualizado com sucesso."
+    )
+
+    return redirect("vendas")
+
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def confirmar_estorno(request, venda_id):
+    estorno = get_object_or_404(
+        EstornoVenda.objects.select_for_update().select_related("venda"),
+        venda_id=venda_id
+    )
+
+    if estorno.venda.status != "CANCELADA":
+        messages.error(
+            request,
+            "Não é possível confirmar o estorno: a venda não está cancelada."
+        )
+        return redirect("vendas")
+
+    if estorno.status == "CONCLUIDO":
+        messages.warning(
+            request,
+            "Este estorno já foi confirmado."
+        )
+        return redirect("vendas")
+
+    if estorno.status != "PENDENTE":
+        messages.error(
+            request,
+            "O estorno não está em situação pendente."
+        )
+        return redirect("vendas")
+
+    estorno.status = "CONCLUIDO"
+    estorno.confirmado_por = request.user
+    estorno.data_confirmacao = timezone.now()
+
+    estorno.save(update_fields=[
+        "status",
+        "confirmado_por",
+        "data_confirmacao"
+    ])
+
+    messages.success(
+        request,
+        f"Estorno da venda #{venda_id} confirmado com sucesso."
+    )
+
+    return redirect("vendas")

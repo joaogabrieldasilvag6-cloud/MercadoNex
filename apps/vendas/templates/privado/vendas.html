@@ -124,6 +124,7 @@
     </div>
 </section>
 
+
 <div class="confirmation-overlay" id="confirmacaoVenda" hidden>
     <div class="confirmation-card" role="dialog" aria-modal="true" aria-labelledby="confirmacaoTitulo">
         <button type="button" class="close-confirmation" id="fecharConfirmacao" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button>
@@ -143,7 +144,84 @@
 <form id="formFinalizarVenda" method="post" action="{% url 'finalizar_venda' %}" data-finalizar-url="{% url 'finalizar_venda' %}" hidden>
     {% csrf_token %}
 </form>
+
+<section class="historico-vendas">
+    <div class="historico-vendas-header">
+        <div>
+            <h2>Histórico de vendas</h2>
+            <p>Consulte as vendas realizadas e gerencie cancelamentos.</p>
+        </div>
+    </div>
+
+    {% if historico_vendas %}
+        <div class="tabela-historico-wrapper">
+            <table class="tabela-historico">
+                <thead>
+                    <tr>
+                        <th>Venda</th>
+                        <th>Data</th>
+                        <th>Cliente</th>
+                        <th>Pagamento</th>
+                        <th>Valor</th>
+                        <th>Status</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for venda in historico_vendas %}
+                        <tr>
+                            <td>#{{ venda.id }}</td>
+
+                            <td>{{ venda.data|date:"d/m/Y H:i" }}</td>
+
+                            <td>
+                                {% if venda.cliente %}
+                                    {{ venda.cliente.nome }}
+                                {% else %}
+                                    Consumidor não identificado
+                                {% endif %}
+                            </td>
+
+                            <td>{{ venda.get_forma_pagamento_display|default:"-" }}</td>
+
+                            <td>R$ {{ venda.valor_final|floatformat:2 }}</td>
+
+                            <td>
+                                <span class="status-venda status-{{ venda.status|lower }}">
+                                    {{ venda.get_status_display }}
+                                </span>
+                            </td>
+
+                            <td>
+                                {% if venda.status == "FINALIZADA" %}
+                                    <form
+                                        method="POST"
+                                        action="{% url 'cancelar_venda' venda.id %}"
+                                        onsubmit="return confirm('Tem certeza de que deseja cancelar esta venda?');"
+                                    >
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn-cancelar-venda">
+                                            Cancelar venda
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <span class="acao-indisponivel">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="historico-vazio">Nenhuma venda registrada.</p>
+    {% endif %}
+</section>
+
 {% endblock %}
+
+
 
 {% block scripts %}
 <script src="{% static 'js/vendas.js' %}"></script>

@@ -1,0 +1,46 @@
+<div class="cx-kpis">
+    <article class="finance-kpi">
+        <div class="finance-kpi-icon blue"><i class="fa-solid fa-lock-open"></i></div>
+        <div><span>Troco inicial</span><strong>R$ {{ resumo.abertura|floatformat:2 }}</strong><small>valor de abertura</small></div>
+    </article>
+    <article class="finance-kpi">
+        <div class="finance-kpi-icon green"><i class="fa-solid fa-money-bill-wave"></i></div>
+        <div><span>Vendas em dinheiro</span><strong>R$ {{ resumo.vendas_dinheiro|floatformat:2 }}</strong><small>já descontado o troco</small></div>
+    </article>
+    <article class="finance-kpi">
+        <div class="finance-kpi-icon purple"><i class="fa-solid fa-circle-plus"></i></div>
+        <div><span>Suprimentos</span><strong>R$ {{ resumo.suprimentos|floatformat:2 }}</strong><small>reforços de troco</small></div>
+    </article>
+    <article class="finance-kpi">
+        <div class="finance-kpi-icon orange"><i class="fa-solid fa-circle-minus"></i></div>
+        <div><span>Sangrias</span><strong>R$ {{ resumo.sangrias|floatformat:2 }}</strong><small>retiradas do caixa</small></div>
+    </article>
+    <article class="finance-kpi">
+        <div class="finance-kpi-icon green"><i class="fa-solid fa-cash-register"></i></div>
+        <div><span>Dinheiro esperado</span><strong>R$ {{ resumo.esperado|floatformat:2 }}</strong><small>o que deve haver na gaveta</small></div>
+    </article>
+</div>
+
+<article class="cx-panel">
+    <h2>Vendas por forma de pagamento</h2>
+    <p>{{ resumo.qtd_vendas }} venda{{ resumo.qtd_vendas|pluralize }} neste caixa. Só o dinheiro entra na conferência da gaveta.</p>
+    <div class="cx-scroll">
+        <table class="cx-table">
+            <thead><tr><th>Forma</th><th class="num">Vendas</th><th class="num">Total</th></tr></thead>
+            <tbody>
+                {% for item in resumo.por_forma %}
+                <tr>
+                    <td>{{ item.rotulo }}{% if item.forma == 'FIADO' %} <small>(a receber)</small>{% endif %}</td>
+                    <td class="num">{{ item.qtd }}</td>
+                    <td class="num">R$ {{ item.total|floatformat:2 }}</td>
+                </tr>
+                {% endfor %}
+                <tr>
+                    <td><strong>Total vendido</strong></td>
+                    <td class="num"><strong>{{ resumo.qtd_vendas }}</strong></td>
+                    <td class="num"><strong>R$ {{ resumo.total_vendas|floatformat:2 }}</strong></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</article>
