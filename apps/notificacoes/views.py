@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from apps.clientes.models import Cliente
 from apps.financeiro.models import Movimentacao
 from apps.produtos.models import Produto
+from apps.core.tenancy import get_user_mercadinho
 from .models import Notificacao
 
 
@@ -25,12 +26,14 @@ def _adicionar(lista, chave, tipo, titulo, mensagem, url, prioridade):
     })
 
 
-def _gerar_notificacoes():
+def _gerar_notificacoes(mercadinho):
+    if mercadinho is None:
+        return []
     hoje = timezone.localdate()
     limite_validade = hoje + timedelta(days=7)
     itens = []
 
-    produtos = Produto.objects.filter(status=True).order_by('quantidade', 'nome')
+    produtos = Produto.objects.filter(mercadinho=mercadinho, status=True).order_by('quantidade', 'nome')
     for produto in produtos.filter(quantidade=0)[:10]:
         _adicionar(
             itens,
@@ -66,7 +69,7 @@ def _gerar_notificacoes():
             2 if dias <= 3 else 1,
         )
 
-    for cliente in Cliente.objects.filter(saldo_fiado__gt=Decimal('0.00')).order_by('-saldo_fiado', 'nome')[:10]:
+    for cliente in Cliente.objects.filter(mercadinho=mercadinho, saldo_fiado__gt=Decimal('0.00')).order_by('-saldo_fiado', 'nome')[:10]:
         _adicionar(
             itens,
             f'fiado-{cliente.pk}-{cliente.saldo_fiado}',
@@ -77,7 +80,7 @@ def _gerar_notificacoes():
             1,
         )
 
-    financeiras = Movimentacao.objects.all()
+    financeiras = Movimentacao.objects.filter(mercadinho=mercadinho)
     for movimento in financeiras.filter(status=Movimentacao.Status.ATRASADA).order_by('-data', '-id')[:10]:
         _adicionar(
             itens,
@@ -111,7 +114,8 @@ def _gerar_notificacoes():
 
 
 def _sincronizar(usuario):
-    candidatos = _gerar_notificacoes()
+    mercadinho = get_user_mercadinho(usuario)
+    candidatos = _gerar_notificacoes(mercadinho)
     chaves = {item['chave'] for item in candidatos}
 
     with transaction.atomic():

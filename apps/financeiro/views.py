@@ -10,6 +10,8 @@ from django.http import JsonResponse, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .models import Movimentacao
+from apps.core.utils import get_mercadinho, escopo, celula_csv_segura, papel_required, ADMIN, GERENTE
+from django.http import HttpResponseForbidden
 
 
 def _parse_date(value, fallback):
@@ -31,17 +33,18 @@ def _periodo(request):
 
 
 def _get_mercadinho(request):
-    return getattr(request.user, "mercadinho", None)
+    return get_mercadinho(request.user)
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 def financeiro(request):
     inicio, fim = _periodo(request)
     mercadinho = _get_mercadinho(request)
+    if mercadinho is None:
+        return HttpResponseForbidden("Usuário sem mercadinho vinculado.")
 
-    qs = Movimentacao.objects.filter(data__range=(inicio, fim))
-    if mercadinho is not None:
-        qs = qs.filter(mercadinho=mercadinho)
+    qs = escopo(Movimentacao.objects.filter(data__range=(inicio, fim)), request.user)
 
     entradas = qs.filter(tipo=Movimentacao.Tipo.ENTRADA).aggregate(
         total=Sum("valor")
@@ -54,9 +57,7 @@ def financeiro(request):
     resultado = entradas - saidas
     margem = (resultado / entradas * 100) if entradas else Decimal("0.00")
 
-    saldo_qs = Movimentacao.objects.all()
-    if mercadinho is not None:
-        saldo_qs = saldo_qs.filter(mercadinho=mercadinho)
+    saldo_qs = escopo(Movimentacao.objects.all(), request.user)
 
     saldo_entradas = saldo_qs.filter(tipo=Movimentacao.Tipo.ENTRADA).aggregate(
         total=Sum("valor")
@@ -100,6 +101,7 @@ def financeiro(request):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 def nova_movimentacao(request):
     if request.method != "POST":
         return redirect("financeiro:financeiro")
@@ -122,6 +124,9 @@ def nova_movimentacao(request):
         messages.error(request, "Preencha os dados da movimentação corretamente.")
         return redirect("financeiro:financeiro")
 
+    if _get_mercadinho(request) is None:
+        return HttpResponseForbidden("Usuário sem mercadinho vinculado.")
+
     movimentacao = Movimentacao(
         mercadinho=_get_mercadinho(request),
         descricao=descricao,
@@ -142,14 +147,14 @@ def nova_movimentacao(request):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 def excluir_movimentacao(request, pk):
     if request.method != "POST":
         return redirect("financeiro:financeiro")
 
-    qs = Movimentacao.objects.filter(pk=pk)
-    mercadinho = _get_mercadinho(request)
-    if mercadinho is not None:
-        qs = qs.filter(mercadinho=mercadinho)
+    if _get_mercadinho(request) is None:
+        return HttpResponseForbidden("Usuário sem mercadinho vinculado.")
+    qs = escopo(Movimentacao.objects.filter(pk=pk), request.user)
 
     movimentacao = get_object_or_404(qs)
     movimentacao.delete()
@@ -158,26 +163,25 @@ def excluir_movimentacao(request, pk):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 def exportar_csv(request):
     inicio, fim = _periodo(request)
-    mercadinho = _get_mercadinho(request)
-
-    qs = Movimentacao.objects.filter(data__range=(inicio, fim))
-    if mercadinho is not None:
-        qs = qs.filter(mercadinho=mercadinho)
+    if _get_mercadinho(request) is None:
+        return HttpResponseForbidden("Usuário sem mercadinho vinculado.")
+    qs = escopo(Movimentacao.objects.filter(data__range=(inicio, fim)), request.user)
 
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="mercadonex_financeiro.csv"'
     response.write("\ufeff")
 
     writer = csv.writer(response, delimiter=";")
-    writer.writerow([
+    writer.writerow([celula_csv_segura(v) for v in [
         "Data", "Tipo", "Descrição", "Categoria", "Valor",
         "Forma de pagamento", "Status", "Referência"
-    ])
+    ]])
 
     for item in qs:
-        writer.writerow([
+        writer.writerow([celula_csv_segura(v) for v in [
             item.data.strftime("%d/%m/%Y"),
             item.get_tipo_display(),
             item.descricao,
@@ -186,15 +190,18 @@ def exportar_csv(request):
             item.forma_pagamento,
             item.get_status_display(),
             item.referencia,
-        ])
+        ]])
 
     return response
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 def api_resumo(request):
     inicio, fim = _periodo(request)
-    qs = Movimentacao.objects.filter(data__range=(inicio, fim))
+    if _get_mercadinho(request) is None:
+        return HttpResponseForbidden("Usuário sem mercadinho vinculado.")
+    qs = escopo(Movimentacao.objects.filter(data__range=(inicio, fim)), request.user)
 
     entradas = qs.filter(tipo=Movimentacao.Tipo.ENTRADA).aggregate(total=Sum("valor"))["total"] or Decimal("0")
     saidas = qs.filter(tipo=Movimentacao.Tipo.SAIDA).aggregate(total=Sum("valor"))["total"] or Decimal("0")

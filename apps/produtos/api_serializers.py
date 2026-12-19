@@ -11,4 +11,4 @@ class ProdutoAPISerializer(serializers.ModelSerializer):
             "fornecedor", "status", "destaque", "data_cadastro",
             "data_atualizacao", "imagem",
         ]
-        read_only_fields = ["id", "data_cadastro", "data_atualizacao"]
+        read_only_fields = ["id", "quantidade", "data_cadastro", "data_atualizacao"]

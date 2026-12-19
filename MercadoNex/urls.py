@@ -33,6 +33,7 @@ urlpatterns = [
     path("financeiro/", include("apps.financeiro.urls")),
     path('estoque/', include('apps.estoque.urls')),
     path('notificacoes/', include('apps.notificacoes.urls')),
+    path('caixa/', include('apps.caixa.urls')),
 
     path('api/token/', obtain_auth_token, name='api_token'),
     path('api/clientes/', include('apps.clientes.api_urls')),

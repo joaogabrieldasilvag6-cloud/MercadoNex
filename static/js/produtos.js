@@ -27,6 +27,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if(btnSalvar) btnSalvar.innerHTML='<i class="fa-regular fa-floppy-disk"></i><span>Salvar Produto</span>';
         if(form.elements["status"]) form.elements["status"].checked=true;
         if(form.elements["destaque"]) form.elements["destaque"].checked=false;
+        if(form.elements["quantidade"]) form.elements["quantidade"].disabled=false;
         limparPreview(); abrirModal();
     }
     btnCadastrar?.addEventListener("click", novoProduto);
@@ -38,7 +39,8 @@ document.addEventListener("DOMContentLoaded", () => {
             if(!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
             const produto=await resposta.json();
             form.action=`/produtos/editar/${id}/`;
-            ["nome","categoria","descricao","codigo","marca","preco_venda","preco_custo","quantidade","validade","fornecedor"].forEach(nome=>{if(form.elements[nome])form.elements[nome].value=produto[nome]??"";});
+            ["nome","categoria","descricao","codigo","marca","preco_venda","preco_custo","validade","fornecedor"].forEach(nome=>{if(form.elements[nome])form.elements[nome].value=produto[nome]??"";});
+            if(form.elements["quantidade"]) { form.elements["quantidade"].value=produto.quantidade??0; form.elements["quantidade"].disabled=true; }
             if(form.elements["status"]) form.elements["status"].checked=produto.status===true||produto.status===1||produto.status==="1";
             if(form.elements["destaque"]) form.elements["destaque"].checked=produto.destaque===true||produto.destaque===1||produto.destaque==="1";
             if(modalTitulo) modalTitulo.innerHTML='<i class="fa-solid fa-pen"></i> Editar Produto';

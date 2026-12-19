@@ -9,6 +9,7 @@ class Compra(models.Model):
         ("CANCELADA", "Cancelada"),
     ]
 
+    mercadinho = models.ForeignKey("core.Mercadinho", on_delete=models.SET_NULL, null=True, blank=True, related_name="compras")
     fornecedor = models.CharField(max_length=100)
     observacao = models.TextField(blank=True)
     status = models.CharField(max_length=20, choices=STATUS, default="ABERTA")

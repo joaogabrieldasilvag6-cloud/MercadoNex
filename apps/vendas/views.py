@@ -1,13 +1,19 @@
 from django.shortcuts import render
+from django.conf import settings
 from .models import Venda, ItemVenda
 from apps.clientes.models import Cliente
 from apps.produtos.models import Produto
 from apps.estoque.models import MovimentacaoEstoque
+from apps.core.tenancy import get_user_mercadinho, require_user_mercadinho
 from apps.vendas.models import EstornoVenda
+from apps.financeiro.models import Movimentacao
+from apps.financeiro.services import registrar_venda, registrar_quitacao_fiado
+from django.core.exceptions import PermissionDenied
+from django.http import Http404
 
 import json
+import logging
 from decimal import Decimal, InvalidOperation
-from django.utils import timezone
 from datetime import timedelta
 from django.db import transaction
 from django.db.models import Sum
@@ -19,28 +25,23 @@ from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.utils import timezone
 
-
-
+logger = logging.getLogger(__name__)
 
 
 @login_required
 def vendas(request):
-    clientes = Cliente.objects.all().order_by("nome")
-    produtos = Produto.objects.filter(status=True).order_by("nome")
+    mercadinho = get_user_mercadinho(request.user)
+    clientes = Cliente.objects.filter(mercadinho=mercadinho).order_by("nome") if mercadinho else Cliente.objects.none()
+    produtos = Produto.objects.filter(mercadinho=mercadinho, status=True).order_by("nome") if mercadinho else Produto.objects.none()
 
     categorias = list(
-        Produto.objects.filter(status=True)
-        .exclude(categoria="")
-        .values_list("categoria", flat=True)
-        .distinct()
-        .order_by("categoria")
-    )
+        Produto.objects.filter(mercadinho=mercadinho, status=True).exclude(categoria="").values_list(
+            "categoria", flat=True
+        ).distinct().order_by("categoria")
+    ) if mercadinho else []
 
     hoje = timezone.localdate()
-    vendas_hoje = Venda.objects.filter(
-        status="FINALIZADA",
-        data__date=hoje
-    )
+    vendas_hoje = Venda.objects.filter(mercadinho=mercadinho, status="FINALIZADA", data__date=hoje) if mercadinho else Venda.objects.none()
 
     faturamento_hoje = vendas_hoje.aggregate(
         total=Sum("valor_final")
@@ -65,13 +66,13 @@ def vendas(request):
             "🛒"
         )
 
-    estornos = EstornoVenda.objects.select_related(
+    estornos = EstornoVenda.objects.filter(venda__mercadinho=mercadinho).select_related(
         "venda",
         "solicitado_por",
         "confirmado_por"
-    ).order_by("-data_solicitacao")
+    ).order_by("-data_solicitacao") if mercadinho else EstornoVenda.objects.none()
 
-    historico_vendas = Venda.objects.select_related( "cliente").prefetch_related ("itens__produto").order_by("-data")
+    historico_vendas = Venda.objects.filter(mercadinho=mercadinho).select_related("cliente").prefetch_related("itens__produto").order_by("-data") if mercadinho else Venda.objects.none()
 
     return render(request, "privado/vendas.html", {
         "clientes": clientes,
@@ -90,6 +91,11 @@ def vendas(request):
 @transaction.atomic
 def finalizar_venda(request):
     try:
+        mercadinho = require_user_mercadinho(request.user)
+        if getattr(settings, "CAIXA_OBRIGATORIO", False):
+            from apps.caixa.services import sessao_aberta
+            if sessao_aberta(mercadinho) is None:
+                return JsonResponse({"sucesso": False, "erro": "Abra o caixa antes de finalizar vendas."}, status=400)
         dados = json.loads(request.body or "{}")
         itens_recebidos = dados.get("itens") or []
         forma_pagamento = str(dados.get("forma_pagamento") or "").upper()
@@ -110,7 +116,7 @@ def finalizar_venda(request):
 
         cliente = None
         if cliente_id not in (None, "", 0, "0"):
-            cliente = get_object_or_404(Cliente.objects.select_for_update(), pk=cliente_id)
+            cliente = get_object_or_404(Cliente.objects.select_for_update(), pk=cliente_id, mercadinho=mercadinho)
 
         # Fiado exige cliente e usa o limite/saldo cadastrados no cliente.
         if forma_pagamento == "FIADO":
@@ -133,7 +139,7 @@ def finalizar_venda(request):
         produtos_bloqueados = {}
         subtotal = Decimal("0.00")
         for produto_id, quantidade in itens_normalizados.items():
-            produto = Produto.objects.select_for_update().filter(pk=produto_id, status=True).first()
+            produto = Produto.objects.select_for_update().filter(pk=produto_id, mercadinho=mercadinho, status=True).first()
             if not produto:
                 return JsonResponse({"sucesso": False, "erro": f"Produto #{produto_id} não está disponível."}, status=400)
             if quantidade > produto.quantidade:
@@ -168,6 +174,7 @@ def finalizar_venda(request):
                 }, status=400)
 
         venda = Venda.objects.create(
+            mercadinho=mercadinho,
             cliente=cliente,
             status="FINALIZADA",
             forma_pagamento=forma_pagamento,
@@ -219,6 +226,8 @@ def finalizar_venda(request):
             cliente.saldo_fiado = novo_saldo_fiado
             cliente.save(update_fields=["saldo_fiado"])
 
+        registrar_venda(venda)
+
         resposta = {
             "sucesso": True,
             "venda_id": venda.id,
@@ -238,8 +247,13 @@ def finalizar_venda(request):
 
     except json.JSONDecodeError:
         return JsonResponse({"sucesso": False, "erro": "Dados da venda inválidos."}, status=400)
-    except Exception as erro:
-        return JsonResponse({"sucesso": False, "erro": str(erro)}, status=400)
+    except PermissionDenied:
+        return JsonResponse({"sucesso": False, "erro": "Seu usuário não está vinculado a um mercadinho."}, status=403)
+    except Http404:
+        return JsonResponse({"sucesso": False, "erro": "Cliente não encontrado neste mercadinho."}, status=404)
+    except Exception:
+        logger.exception("Falha inesperada ao finalizar venda")
+        return JsonResponse({"sucesso": False, "erro": "Não foi possível finalizar a venda. Tente novamente."}, status=500)
 
 
 
@@ -248,9 +262,11 @@ def finalizar_venda(request):
 @require_POST
 @transaction.atomic
 def quitar_fiado(request, venda_id):
+    mercadinho = require_user_mercadinho(request.user)
     venda = get_object_or_404(
-        Venda.objects.select_for_update().select_related("cliente"),
+        Venda.objects.select_for_update(),
         pk=venda_id,
+        mercadinho=mercadinho,
         forma_pagamento="FIADO",
         status="FINALIZADA",
     )
@@ -271,6 +287,7 @@ def quitar_fiado(request, venda_id):
     venda.fiado_pago = True
     venda.data_pagamento_fiado = timezone.now()
     venda.save(update_fields=["fiado_pago", "data_pagamento_fiado"])
+    registrar_quitacao_fiado(venda)
 
     return JsonResponse({
         "sucesso": True,
@@ -287,9 +304,11 @@ def quitar_fiado(request, venda_id):
 @require_POST
 @transaction.atomic
 def cancelar_venda(request, venda_id):
+    mercadinho = require_user_mercadinho(request.user)
     venda = get_object_or_404(
-        Venda.objects.select_for_update().select_related("cliente"),
-        pk=venda_id
+        Venda.objects.select_for_update(),
+        pk=venda_id,
+        mercadinho=mercadinho,
     )
 
     if venda.status == "CANCELADA":
@@ -318,7 +337,7 @@ def cancelar_venda(request, venda_id):
 
         cliente = get_object_or_404(
             Cliente.objects.select_for_update(),
-            pk=venda.cliente_id
+            pk=venda.cliente_id, mercadinho=mercadinho
         )
 
         saldo_atual = Decimal(cliente.saldo_fiado)
@@ -345,7 +364,7 @@ def cancelar_venda(request, venda_id):
     produtos = {
         produto.pk: produto
         for produto in Produto.objects.select_for_update()
-        .filter(pk__in=produto_ids)
+        .filter(pk__in=produto_ids, mercadinho=mercadinho)
         .order_by("pk")
     }
 
@@ -386,12 +405,12 @@ def cancelar_venda(request, venda_id):
         cliente.saldo_fiado = novo_saldo_fiado
         cliente.save(update_fields=["saldo_fiado"])
 
-    # Solicita estorno para pagamentos já realizados.
-    precisa_estorno = (
-        venda.forma_pagamento != "FIADO"
-        or venda.fiado_pago
-    )
+    # Remove o contas-a-receber quando o fiado ainda não foi quitado.
+    precisa_estorno = venda.forma_pagamento != "FIADO" or venda.fiado_pago
+    if venda.forma_pagamento == "FIADO" and not venda.fiado_pago:
+        Movimentacao.objects.filter(venda=venda, mercadinho=mercadinho).delete()
 
+    # Solicita estorno para pagamentos já realizados.
     if precisa_estorno:
         EstornoVenda.objects.get_or_create(
             venda=venda,
@@ -422,9 +441,10 @@ def cancelar_venda(request, venda_id):
 @require_POST
 @transaction.atomic
 def confirmar_estorno(request, venda_id):
+    mercadinho = require_user_mercadinho(request.user)
     estorno = get_object_or_404(
         EstornoVenda.objects.select_for_update().select_related("venda"),
-        venda_id=venda_id
+        venda_id=venda_id, venda__mercadinho=mercadinho
     )
 
     if estorno.venda.status != "CANCELADA":
@@ -457,6 +477,23 @@ def confirmar_estorno(request, venda_id):
         "confirmado_por",
         "data_confirmacao"
     ])
+
+    referencia_estorno = f"Estorno venda #{estorno.venda_id}"
+    if not Movimentacao.objects.filter(
+        mercadinho=mercadinho, tipo=Movimentacao.Tipo.SAIDA, referencia=referencia_estorno
+    ).exists():
+        Movimentacao.objects.create(
+            mercadinho=mercadinho,
+            venda=estorno.venda,
+            tipo=Movimentacao.Tipo.SAIDA,
+            descricao=referencia_estorno,
+            categoria="Estornos",
+            valor=estorno.valor,
+            data=timezone.localdate(),
+            status=Movimentacao.Status.PAGA,
+            referencia=referencia_estorno,
+            observacao=estorno.observacao,
+        )
 
     messages.success(
         request,

@@ -7,8 +7,16 @@ from apps.produtos.models import Produto
 class Venda(models.Model):
 
     STATUS = [("ABERTA", "Aberta"), ("FINALIZADA", "Finalizada"), ("CANCELADA", "Cancelada"),]
-    FORMA_PAGAMENTO = [  ("DINHEIRO", "Dinheiro"),  ("PIX", "Pix"),  ("CARTAO", "Cartão"),  ("FIADO", "Fiado"),]
-    cliente = models.ForeignKey( Cliente, on_delete=models.SET_NULL, null=True, blank=True, related_name="vendas" )
+    FORMA_PAGAMENTO = [
+        ("DINHEIRO", "Dinheiro"), ("PIX", "Pix"),
+        ("DEBITO", "Débito"), ("CREDITO", "Crédito"),
+        ("CARTAO", "Cartão"), ("FIADO", "Fiado"),
+    ]
+    cliente = models.ForeignKey(Cliente, on_delete=models.SET_NULL, null=True, blank=True, related_name="vendas")
+    mercadinho = models.ForeignKey(
+        "core.Mercadinho", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="vendas",
+    )
     data = models.DateTimeField(auto_now_add=True)
     status = models.CharField(max_length=20, choices=STATUS, default="ABERTA" )
     forma_pagamento = models.CharField( max_length=20, choices=FORMA_PAGAMENTO, blank=True)

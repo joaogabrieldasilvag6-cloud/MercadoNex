@@ -256,3 +256,7 @@ footer {
     }
 
 }
+
+/* Logout seguro via POST sem alterar a aparência do item do menu. */
+.logout-form { margin: 0; }
+.logout-form button { width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; }

@@ -13,6 +13,7 @@ class Movimentacao(models.Model):
         ATRASADA = "ATRASADA", "Atrasada"
 
     mercadinho = models.ForeignKey( "core.Mercadinho", on_delete=models.CASCADE,related_name="movimentacoes_financeiras",null=True,blank=True,)
+    venda = models.ForeignKey("vendas.Venda", on_delete=models.CASCADE, null=True, blank=True, related_name="movimentacoes_financeiras",)
     tipo = models.CharField(max_length=10, choices=Tipo.choices)
     descricao = models.CharField(max_length=150)
     categoria = models.CharField(max_length=80, blank=True)

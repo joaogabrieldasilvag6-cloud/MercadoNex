@@ -13,6 +13,9 @@ from django.db.models.functions import TruncDate
 from apps.clientes.models import Cliente
 from apps.produtos.models import Produto
 from apps.vendas.models import ItemVenda, Venda
+from apps.core.tenancy import get_user_mercadinho
+from apps.core.utils import celula_csv_segura, tipo_usuario, ADMIN, GERENTE, papel_required
+from django.http import HttpResponseForbidden
 
 
 def _periodo(request):
@@ -49,17 +52,23 @@ def _periodo_formatado(data):
     return data.strftime("%d/%m/%Y")
 
 
-def _vendas_base(inicio, fim):
+def _vendas_base(inicio, fim, mercadinho):
+    if mercadinho is None:
+        return Venda.objects.none()
     return Venda.objects.filter(
-        status="FINALIZADA",
+        mercadinho=mercadinho, status="FINALIZADA",
         data__date__range=(inicio, fim),
     )
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 def relatorios(request):
     periodo, inicio, fim = _periodo(request)
-    vendas = _vendas_base(inicio, fim)
+    mercadinho = get_user_mercadinho(request.user)
+    if mercadinho is None:
+        return HttpResponseForbidden("Usuário sem mercadinho vinculado.")
+    vendas = _vendas_base(inicio, fim, mercadinho)
 
     faturamento = vendas.aggregate(total=Sum("valor_final"))["total"] or Decimal("0.00")
     quantidade_vendas = vendas.count()
@@ -67,21 +76,22 @@ def relatorios(request):
     descontos = vendas.aggregate(total=Sum("desconto"))["total"] or Decimal("0.00")
     unidades_vendidas = ItemVenda.objects.filter(venda__in=vendas).aggregate(total=Sum("quantidade"))["total"] or 0
 
-    total_fiado = Cliente.objects.aggregate(total=Sum("saldo_fiado"))["total"] or Decimal("0.00")
-    clientes_fiado = Cliente.objects.filter(saldo_fiado__gt=0).count()
+    total_fiado = Cliente.objects.filter(mercadinho=mercadinho).aggregate(total=Sum("saldo_fiado"))["total"] or Decimal("0.00")
+    clientes_fiado = Cliente.objects.filter(mercadinho=mercadinho, saldo_fiado__gt=0).count()
 
     hoje = timezone.localdate()
-    clientes_inadimplentes = Cliente.objects.filter(
+    clientes_inadimplentes = Cliente.objects.filter(mercadinho=mercadinho,
+        vendas__mercadinho=mercadinho,
         vendas__forma_pagamento="FIADO",
         vendas__status="FINALIZADA",
         vendas__fiado_pago=False,
         vendas__vencimento_fiado__lt=hoje,
     ).distinct().count()
 
-    clientes_total = Cliente.objects.count()
-    novos_clientes = Cliente.objects.filter(data_cadastro__date__range=(inicio, fim)).count()
+    clientes_total = Cliente.objects.filter(mercadinho=mercadinho).count()
+    novos_clientes = Cliente.objects.filter(mercadinho=mercadinho, data_cadastro__date__range=(inicio, fim)).count()
 
-    produtos_ativos_qs = Produto.objects.filter(status=True)
+    produtos_ativos_qs = Produto.objects.filter(mercadinho=mercadinho, status=True)
     produtos_ativos = produtos_ativos_qs.count()
     estoque_zerado = produtos_ativos_qs.filter(quantidade=0).count()
     estoque_baixo = produtos_ativos_qs.filter(quantidade__gt=0, quantidade__lte=10).count()
@@ -188,17 +198,21 @@ def relatorios(request):
 def _csv_response(nome, cabecalho, linhas):
     resposta = HttpResponse(content_type="text/csv; charset=utf-8")
     resposta["Content-Disposition"] = f'attachment; filename="{nome}"'
-    resposta.write("\\ufeff")
+    resposta.write("\ufeff")
     escritor = csv.writer(resposta, delimiter=";")
-    escritor.writerow(cabecalho)
-    escritor.writerows(linhas)
+    escritor.writerow([celula_csv_segura(v) for v in cabecalho])
+    escritor.writerows([[celula_csv_segura(v) for v in linha] for linha in linhas])
     return resposta
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 def relatorios_exportar_vendas(request):
+    mercadinho = get_user_mercadinho(request.user)
+    if mercadinho is None:
+        return HttpResponseForbidden("Usuário sem mercadinho vinculado.")
     periodo, inicio, fim = _periodo(request)
-    vendas = _vendas_base(inicio, fim).select_related("cliente")
+    vendas = _vendas_base(inicio, fim, mercadinho).select_related("cliente")
     linhas = []
     for venda in vendas.order_by("data"):
         itens = venda.itens.aggregate(total=Sum("quantidade"))["total"] or 0
@@ -219,9 +233,13 @@ def relatorios_exportar_vendas(request):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 def relatorios_exportar_produtos(request):
+    mercadinho = get_user_mercadinho(request.user)
+    if mercadinho is None:
+        return HttpResponseForbidden("Usuário sem mercadinho vinculado.")
     _, inicio, fim = _periodo(request)
-    vendas = _vendas_base(inicio, fim)
+    vendas = _vendas_base(inicio, fim, mercadinho)
     produtos = ItemVenda.objects.filter(venda__in=vendas).values("produto__nome", "produto__categoria").annotate(
         unidades=Sum("quantidade"), faturamento=Sum("subtotal")
     ).order_by("-unidades", "-faturamento")
@@ -237,8 +255,12 @@ def relatorios_exportar_produtos(request):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 def relatorios_exportar_estoque(request):
-    produtos = Produto.objects.all().order_by("nome")
+    mercadinho = get_user_mercadinho(request.user)
+    if mercadinho is None:
+        return HttpResponseForbidden("Usuário sem mercadinho vinculado.")
+    produtos = Produto.objects.filter(mercadinho=mercadinho).order_by("nome")
     linhas = [
         [p.nome, p.codigo, p.categoria, p.quantidade, f"{p.preco_venda:.2f}", "Ativo" if p.status else "Inativo"]
         for p in produtos
@@ -251,8 +273,14 @@ def relatorios_exportar_estoque(request):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 def relatorios_exportar_clientes(request):
-    clientes = Cliente.objects.all().order_by("nome")
+    if tipo_usuario(request.user) not in (ADMIN, GERENTE):
+        return HttpResponseForbidden("Você não tem permissão para exportar dados pessoais de clientes.")
+    mercadinho = get_user_mercadinho(request.user)
+    if mercadinho is None:
+        return HttpResponseForbidden("Usuário sem mercadinho vinculado.")
+    clientes = Cliente.objects.filter(mercadinho=mercadinho).order_by("nome")
     linhas = [
         [p.nome, p.cpf, p.telefone, p.email or "", f"{p.saldo_fiado:.2f}", f"{p.limite_fiado:.2f}", "Ativo" if p.ativo_fiado else "Bloqueado"]
         for p in clientes

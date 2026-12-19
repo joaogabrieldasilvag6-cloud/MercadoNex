@@ -5,6 +5,11 @@ import dj_database_url
 from .base import *
 
 
+# A chave de exemplo nunca pode ser usada em produção.
+if SECRET_KEY.startswith("COLOQUE_") or len(SECRET_KEY) < 50:
+    raise ValueError("Configure uma SECRET_KEY forte e exclusiva no ambiente de produção.")
+
+
 # Segurança
 DEBUG = False
 

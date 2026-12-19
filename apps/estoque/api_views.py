@@ -1,21 +1,31 @@
 from django.db import transaction
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import ValidationError, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.produtos.models import Produto
+from apps.core.tenancy import get_user_mercadinho, require_user_mercadinho
+from apps.core.utils import tipo_usuario, ADMIN, GERENTE
 from .models import MovimentacaoEstoque
 from .api_serializers import MovimentacaoEstoqueAPISerializer
 
 
 class MovimentacaoEstoqueAPIViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = MovimentacaoEstoque.objects.select_related("produto", "usuario").all()
+    queryset = MovimentacaoEstoque.objects.none()
+
+    def get_queryset(self):
+        mercadinho = get_user_mercadinho(self.request.user)
+        if mercadinho is None:
+            return MovimentacaoEstoque.objects.none()
+        return MovimentacaoEstoque.objects.filter(produto__mercadinho=mercadinho).select_related("produto", "usuario")
     serializer_class = MovimentacaoEstoqueAPISerializer
     permission_classes = [IsAuthenticated]
 
     def _movimentar(self, request, tipo):
+        if tipo_usuario(request.user) not in (ADMIN, GERENTE):
+            raise PermissionDenied("Somente gerentes e administradores podem movimentar o estoque.")
         produto_id = request.data.get("produto")
         try:
             quantidade = int(request.data.get("quantidade", 0))
@@ -27,7 +37,7 @@ class MovimentacaoEstoqueAPIViewSet(viewsets.ReadOnlyModelViewSet):
 
         with transaction.atomic():
             try:
-                produto = Produto.objects.select_for_update().get(pk=produto_id)
+                produto = Produto.objects.select_for_update().get(pk=produto_id, mercadinho=require_user_mercadinho(request.user))
             except Produto.DoesNotExist:
                 raise ValidationError({"produto": "Produto não encontrado."})
 

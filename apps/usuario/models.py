@@ -8,7 +8,7 @@ class PerfilUsuario(models.Model):
     usuario = models.OneToOneField( settings.AUTH_USER_MODEL,on_delete=models.CASCADE,related_name='perfil_usuario' )
     nome_completo = models.CharField(max_length=150, blank=True)
     telefone = models.CharField(max_length=15, blank=True)
-    tipo = models.CharField( max_length=20,choices=TIPOS, default='ADMINISTRADOR' )
+    tipo = models.CharField( max_length=20,choices=TIPOS, default='OPERADOR' )
     foto = models.ImageField( upload_to='usuarios/', blank=True, null=True)
     mercadinho = models.ForeignKey('core.Mercadinho',on_delete=models.SET_NULL, null=True,blank=True,related_name='usuarios')
     data_cadastro = models.DateTimeField(auto_now_add=True)

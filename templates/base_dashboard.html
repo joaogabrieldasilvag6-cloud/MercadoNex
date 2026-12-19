@@ -20,6 +20,8 @@
         | MercadoNex
     </title>
 
+    <script src="{% static 'js/tema.js' %}"></script>
+
     <link
         rel="stylesheet"
         href="{% static 'css/dashboard.css' %}">
@@ -366,17 +368,13 @@
                 </a>
 
 
-                <a
-                    href="{% url 'logout' %}"
-                    class="user-menu-link logout-link">
-
-                    <i class="fa-solid fa-right-from-bracket"></i>
-
-                    <span>
-                        Sair
-                    </span>
-
-                </a>
+                <form method="post" action="{% url 'logout' %}" class="logout-form">
+                    {% csrf_token %}
+                    <button type="submit" class="user-menu-link logout-link">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                        <span>Sair</span>
+                    </button>
+                </form>
 
             </div>
 
