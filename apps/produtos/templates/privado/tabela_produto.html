@@ -89,9 +89,12 @@
                             <button type="button" class="produto-action edit" title="Editar produto" onclick="editarProduto({{ produto.id }})">
                                 <i class="fa-solid fa-pen"></i>
                             </button>
-                            <a href="{% url 'excluir_produto' produto.id %}" class="produto-action delete" title="Excluir produto" onclick="return confirm('Deseja remover este produto?')">
-                                <i class="fa-solid fa-trash"></i>
-                            </a>
+                            <form method="post" action="{% url 'excluir_produto' produto.id %}" onsubmit="return confirm('Deseja remover este produto?')">
+                                {% csrf_token %}
+                                <button type="submit" class="produto-action delete" title="Excluir produto">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </form>
                         </div>
                     </td>
                 </tr>

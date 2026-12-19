@@ -1,7 +1,6 @@
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.password_validation import validate_password
-from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.images import get_image_dimensions
 from django.http import JsonResponse
@@ -9,6 +8,7 @@ from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_POST
 
 from apps.core.models import Mercadinho
+from apps.core.utils import tipo_usuario, ADMIN
 from .models import PerfilUsuario
 
 
@@ -17,6 +17,7 @@ def obter_perfil(user):
         usuario=user,
         defaults={
             'nome_completo': user.get_full_name(),
+            'tipo': 'ADMINISTRADOR' if user.is_superuser else 'OPERADOR',
         }
     )
 
@@ -56,7 +57,6 @@ def dados_mercadinho(mercado):
         'email': mercado.email,
         'cnpj': mercado.cnpj,
         'localizacao': mercado.localizacao,
-        'ativo': mercado.ativo,
     }
 
 
@@ -225,6 +225,8 @@ def remover_foto(request):
 @login_required
 @require_POST
 def salvar_estabelecimento(request):
+    if tipo_usuario(request.user) != ADMIN:
+        return JsonResponse({"success": False, "erro": "Somente administradores podem cadastrar ou alterar o estabelecimento."}, status=403)
     perfil_usuario = obter_perfil(request.user)
     mercado = perfil_usuario.mercadinho
 

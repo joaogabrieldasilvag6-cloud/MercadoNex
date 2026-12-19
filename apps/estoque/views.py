@@ -10,6 +10,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.produtos.models import Produto, Estoque
+from apps.core.tenancy import get_user_mercadinho, require_user_mercadinho
+from apps.core.utils import celula_csv_segura, papel_required, ADMIN, GERENTE
 from .models import MovimentacaoEstoque
 
 try:
@@ -37,7 +39,7 @@ def _attr(obj, *names, default=None):
 
 
 def _latest_stock(produto):
-    return Estoque.objects.filter(produto=produto).order_by("-data_entrada", "-id").first()
+    return Estoque.objects.filter(produto=produto, mercadinho_id=produto.mercadinho_id).order_by("-data_entrada", "-id").first()
 
 
 def _normalize(produto):
@@ -120,7 +122,8 @@ def _registrar_movimento(request, produto, tipo, quantidade, anterior, novo, obs
 
 @login_required
 def estoque(request):
-    produtos = Produto.objects.all().order_by("nome")
+    mercadinho = get_user_mercadinho(request.user)
+    produtos = Produto.objects.filter(mercadinho=mercadinho).order_by("nome") if mercadinho else Produto.objects.none()
     itens = [_normalize(produto) for produto in produtos]
 
     categorias = sorted(
@@ -155,7 +158,7 @@ def estoque(request):
         item["sugestao"] = max(item["minimo"] * 2 - item["quantidade"], 1)
         item["valor_sugestao"] = Decimal(item["sugestao"]) * item["custo"]
 
-    movimentacoes = MovimentacaoEstoque.objects.select_related("produto", "usuario").order_by("-data_movimentacao", "-id")[:12]
+    movimentacoes = MovimentacaoEstoque.objects.filter(produto__mercadinho=mercadinho).select_related("produto", "usuario").order_by("-data_movimentacao", "-id")[:12] if mercadinho else MovimentacaoEstoque.objects.none()
 
     context = {
         "estoques": itens,
@@ -177,9 +180,11 @@ def estoque(request):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 @require_POST
 def registrar_entrada(request):
-    produto = get_object_or_404(Produto, pk=request.POST.get("produto_id"))
+    mercadinho = require_user_mercadinho(request.user)
+    produto = get_object_or_404(Produto, pk=request.POST.get("produto_id"), mercadinho=mercadinho)
     quantidade = int(_decimal(request.POST.get("quantidade")))
 
     if quantidade <= 0:
@@ -193,9 +198,8 @@ def registrar_entrada(request):
 
         # Registra também o lote no modelo Estoque já existente.
         if Mercadinho is not None:
-            mercadinho = Mercadinho.objects.first()
             validade = request.POST.get("validade") or ""
-            if mercadinho and validade:
+            if validade:
                 categoria = str(getattr(produto, "categoria", "Sem categoria") or "Sem categoria")
                 Estoque.objects.create(
                     produto=produto,
@@ -211,9 +215,11 @@ def registrar_entrada(request):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 @require_POST
 def registrar_saida(request):
-    produto = get_object_or_404(Produto, pk=request.POST.get("produto_id"))
+    mercadinho = require_user_mercadinho(request.user)
+    produto = get_object_or_404(Produto, pk=request.POST.get("produto_id"), mercadinho=mercadinho)
     quantidade = int(_decimal(request.POST.get("quantidade")))
     anterior = int(produto.quantidade or 0)
 
@@ -231,9 +237,11 @@ def registrar_saida(request):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 @require_POST
 def ajustar_estoque(request):
-    produto = get_object_or_404(Produto, pk=request.POST.get("produto_id"))
+    mercadinho = require_user_mercadinho(request.user)
+    produto = get_object_or_404(Produto, pk=request.POST.get("produto_id"), mercadinho=mercadinho)
     novo = int(_decimal(request.POST.get("novo_estoque"), Decimal("-1")))
     anterior = int(produto.quantidade or 0)
 
@@ -248,8 +256,10 @@ def ajustar_estoque(request):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 def exportar_csv(request):
-    itens = [_normalize(produto) for produto in Produto.objects.all().order_by("nome")]
+    mercadinho = require_user_mercadinho(request.user)
+    itens = [_normalize(produto) for produto in Produto.objects.filter(mercadinho=mercadinho).order_by("nome")]
     q = request.GET.get("q", "").strip().lower()
     categoria = request.GET.get("categoria", "").strip().lower()
     status = request.GET.get("status", "").strip().lower()
@@ -257,7 +267,7 @@ def exportar_csv(request):
     response = HttpResponse(content_type="text/csv; charset=utf-8-sig")
     response["Content-Disposition"] = 'attachment; filename="estoque_mercadonex.csv"'
     writer = csv.writer(response, delimiter=";")
-    writer.writerow(["Produto", "Código", "Categoria", "Quantidade", "Estoque mínimo", "Unidade", "Custo unitário", "Validade", "Status"])
+    writer.writerow([celula_csv_segura(v) for v in ["Produto", "Código", "Categoria", "Quantidade", "Estoque mínimo", "Unidade", "Custo unitário", "Validade", "Status"]])
 
     for item in itens:
         if q and q not in item["nome"].lower() and q not in item["codigo"].lower():
@@ -266,10 +276,10 @@ def exportar_csv(request):
             continue
         if status and item["status"] != status:
             continue
-        writer.writerow([
+        writer.writerow([celula_csv_segura(v) for v in [
             item["nome"], item["codigo"], item["categoria"], item["quantidade"],
             item["minimo"], item["unidade"], f'{item["custo"]:.2f}',
             item["validade"], item["status_label"],
-        ])
+        ]])
 
     return response

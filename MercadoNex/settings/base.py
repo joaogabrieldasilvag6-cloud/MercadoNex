@@ -34,6 +34,7 @@ INSTALLED_APPS = [
 
     'rest_framework',
     'rest_framework.authtoken',
+    'drf_spectacular',
 
     'apps.core',
     'apps.clientes',
@@ -46,6 +47,7 @@ INSTALLED_APPS = [
     'apps.estoque',
     'apps.notificacoes',
     'apps.compras',
+    'apps.caixa',
 ]
 
 
@@ -137,6 +139,8 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
+
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
 

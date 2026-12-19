@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect
 from django.contrib.auth import authenticate, login, logout
-from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.db.models import Count, Min, Q, Sum
 from django.db.models.functions import Coalesce, TruncDate
 from datetime import timedelta
@@ -10,6 +10,8 @@ from django.utils import timezone
 from apps.vendas.models import Venda, ItemVenda
 from apps.clientes.models import Cliente
 from apps.produtos.models import Produto
+from apps.core.utils import escopo, get_mercadinho
+from django.http import HttpResponseForbidden
 
 
 def inicial(request):
@@ -22,8 +24,6 @@ def login_view(request):
         username = request.POST.get('username')
         password = request.POST.get('password')
 
-        print("Usuário:", username)
-        print("Senha:", password)
 
         user = authenticate(
             request,
@@ -31,14 +31,11 @@ def login_view(request):
             password=password
         )
 
-        print("Resultado authenticate:", user)
 
         if user is not None:
             login(request, user)
-            print("Login realizado!")
             return redirect('dashboard')
 
-        print("Usuário ou senha inválidos")
 
         return render(
             request,
@@ -49,47 +46,27 @@ def login_view(request):
     return render(request, 'privado/login.html')
 
 
+@require_POST
 def logout_view(request):
     logout(request)
     return redirect('login')
 
 
 def cadastro(request):
-
-    if request.method == 'POST':
-
-        username = request.POST.get('username')
-        email = request.POST.get('email')
-        password = request.POST.get('password')
-        confirmar = request.POST.get('confirmar')
-
-        if password != confirmar:
-            return render(
-                request,
-                'privado/cadastro.html',
-                {'erro': 'As senhas não coincidem'}
-            )
-
-        if User.objects.filter(username=username).exists():
-            return render(
-                request,
-                'privado/cadastro.html',
-                {'erro': 'Usuário já existe'}
-            )
-
-        User.objects.create_user(
-            username=username,
-            email=email,
-            password=password
-        )
-
-        return redirect('login')
-
-    return render(request, 'privado/cadastro.html')
-
+    """O cadastro público é desativado: novos usuários são criados pelo administrador."""
+    return render(
+        request,
+        'privado/cadastro.html',
+        {'erro': 'O cadastro é realizado pelo administrador do mercadinho. Solicite seu acesso ao responsável.'},
+        status=403,
+    )
 
 @login_required
 def dashboard(request):
+
+    mercadinho = get_mercadinho(request.user)
+    if mercadinho is None:
+        return HttpResponseForbidden("Seu acesso ainda não foi vinculado a um mercadinho. Solicite a associação ao administrador.")
 
     hoje = timezone.localdate()
     inicio_mes = hoje.replace(day=1)
@@ -97,7 +74,7 @@ def dashboard(request):
     fim_semana = inicio_semana + timedelta(days=6)
     inicio_30d = hoje - timedelta(days=29)
 
-    vendas_finalizadas = Venda.objects.filter(status="FINALIZADA")
+    vendas_finalizadas = escopo(Venda.objects.filter(status="FINALIZADA"), request.user)
     vendas_hoje_qs = vendas_finalizadas.filter(data__date=hoje)
     vendas_mes_qs = vendas_finalizadas.filter(data__date__gte=inicio_mes, data__date__lte=hoje)
     vendas_semana_qs = vendas_finalizadas.filter(data__date__gte=inicio_semana, data__date__lte=fim_semana)
@@ -112,7 +89,7 @@ def dashboard(request):
     ticket_medio_semana = receita_semana / transacoes_semana if transacoes_semana else Decimal("0.00")
     ticket_medio_mes = receita_mes / vendas_mes if vendas_mes else Decimal("0.00")
 
-    clientes_qs = Cliente.objects.all()
+    clientes_qs = escopo(Cliente.objects.all(), request.user)
     clientes_total = clientes_qs.count()
     clientes_ativos = clientes_qs.filter(ativo_fiado=True).count()
     novos_clientes_semana = clientes_qs.filter(
@@ -120,12 +97,13 @@ def dashboard(request):
         data_cadastro__date__lte=fim_semana
     ).count()
     clientes_ativos_30d = clientes_qs.filter(
+        vendas__mercadinho=mercadinho,
         vendas__status="FINALIZADA",
         vendas__data__date__gte=inicio_30d,
         vendas__data__date__lte=hoje
     ).distinct().count()
 
-    produtos_qs = Produto.objects.all()
+    produtos_qs = escopo(Produto.objects.all(), request.user)
     produtos_total = produtos_qs.count()
     itens_em_falta = produtos_qs.filter(quantidade__lte=10).count()
     estoque_baixo = produtos_qs.filter(quantidade__lte=10, status=True).order_by("quantidade", "nome")[:4]
@@ -155,7 +133,7 @@ def dashboard(request):
 
     mais_vendidos = list(
         ItemVenda.objects
-        .filter(venda__status="FINALIZADA")
+        .filter(venda__in=vendas_finalizadas)
         .values("produto__nome", "produto__categoria")
         .annotate(
             quantidade_total=Coalesce(Sum("quantidade"), 0),
@@ -202,7 +180,7 @@ def dashboard(request):
     lucro_estimado_mes = Decimal("0.00")
     itens_mes = (
         ItemVenda.objects
-        .filter(venda__status="FINALIZADA", venda__data__date__gte=inicio_mes, venda__data__date__lte=hoje)
+        .filter(venda__in=vendas_mes_qs)
         .select_related("produto")
     )
     for item in itens_mes:
@@ -212,9 +190,9 @@ def dashboard(request):
     clientes_frequentes = list(
         clientes_qs
         .annotate(
-            visitas=Count("vendas", filter=Q(vendas__status="FINALIZADA"), distinct=True),
-            total_gasto=Coalesce(Sum("vendas__valor_final", filter=Q(vendas__status="FINALIZADA")), Decimal("0.00")),
-            primeira_compra=Min("vendas__data", filter=Q(vendas__status="FINALIZADA")),
+            visitas=Count("vendas", filter=Q(vendas__mercadinho=mercadinho, vendas__status="FINALIZADA"), distinct=True),
+            total_gasto=Coalesce(Sum("vendas__valor_final", filter=Q(vendas__mercadinho=mercadinho, vendas__status="FINALIZADA")), Decimal("0.00")),
+            primeira_compra=Min("vendas__data", filter=Q(vendas__mercadinho=mercadinho, vendas__status="FINALIZADA")),
         )
         .filter(visitas__gt=0)
         .order_by("-visitas", "-total_gasto")[:5]
@@ -222,7 +200,7 @@ def dashboard(request):
 
     clientes_novos = list(clientes_qs.order_by("-data_cadastro")[:4])
     for cliente in clientes_novos:
-        primeira = cliente.vendas.filter(status="FINALIZADA").order_by("data").first()
+        primeira = cliente.vendas.filter(mercadinho=mercadinho, status="FINALIZADA").order_by("data").first()
         cliente.primeira_compra = (
             f"1ª compra: R$ {primeira.valor_final:.2f}".replace(".", ",")
             if primeira else "Ainda sem compra"

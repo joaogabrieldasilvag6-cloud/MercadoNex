@@ -27,11 +27,11 @@ class CompraAPISerializer(serializers.ModelSerializer):
     class Meta:
         model = Compra
         fields = [
-            "id", "fornecedor", "observacao", "status", "total",
+            "id", "mercadinho", "fornecedor", "observacao", "status", "total",
             "criado_por", "data_criacao", "data_finalizacao", "itens",
         ]
         read_only_fields = [
-            "id", "status", "total", "criado_por",
+            "id", "mercadinho", "status", "total", "criado_por",
             "data_criacao", "data_finalizacao",
         ]
 

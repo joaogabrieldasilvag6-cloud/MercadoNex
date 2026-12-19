@@ -57,10 +57,13 @@
                 <i class="fa-solid fa-pen"></i>
                 Editar perfil
             </button>
-            <a href="{% url 'logout' %}" class="btn-secondary danger-action">
-                <i class="fa-solid fa-right-from-bracket"></i>
-                Sair
-            </a>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="btn-secondary danger-action">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                    Sair
+                </button>
+            </form>
         </div>
     </div>
 

@@ -8,6 +8,9 @@ from django.views.decorators.http import require_POST
 from decimal import Decimal
 
 from apps.vendas.models import Venda
+from apps.core.utils import escopo, get_mercadinho, papel_required, ADMIN, GERENTE
+from apps.financeiro.services import registrar_quitacao_fiado
+from django.http import HttpResponseForbidden
 from .models import Cliente
 
 
@@ -15,7 +18,11 @@ from .models import Cliente
 def clientes(request):
     hoje = timezone.localdate()
 
-    dividas_vencidas = Venda.objects.filter(
+    mercadinho = get_mercadinho(request.user)
+    if mercadinho is None:
+        return HttpResponseForbidden("Usuário sem mercadinho vinculado.")
+
+    dividas_vencidas = escopo(Venda.objects.all(), request.user).filter(
         cliente=OuterRef("pk"),
         forma_pagamento="FIADO",
         status="FINALIZADA",
@@ -23,7 +30,7 @@ def clientes(request):
         vencimento_fiado__lt=hoje,
     )
 
-    clientes_qs = Cliente.objects.annotate(
+    clientes_qs = escopo(Cliente.objects.all(), request.user).annotate(
         inadimplente=Exists(dividas_vencidas)
     ).order_by("-id")
 
@@ -57,7 +64,12 @@ def cadastrar_cliente(request):
     try:
         limite_fiado = request.POST.get("limite_fiado") or 0
 
+        mercadinho = get_mercadinho(request.user)
+        if mercadinho is None:
+            return JsonResponse({"success": False, "erro": "Usuário sem mercadinho vinculado."}, status=403)
+
         cliente = Cliente.objects.create(
+            mercadinho=mercadinho,
             nome=request.POST.get("nome", "").strip(),
             telefone=request.POST.get("telefone", "").strip(),
             email=request.POST.get("email", "").strip() or None,
@@ -90,9 +102,10 @@ def cadastrar_cliente(request):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 @require_POST
 def excluir_cliente(request, id):
-    cliente = get_object_or_404(Cliente, id=id)
+    cliente = get_object_or_404(escopo(Cliente.objects.all(), request.user), id=id)
     nome = cliente.nome
     cliente.delete()
 
@@ -104,9 +117,10 @@ def excluir_cliente(request, id):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 @require_POST
 def editar_cliente(request, id):
-    cliente = get_object_or_404(Cliente, id=id)
+    cliente = get_object_or_404(escopo(Cliente.objects.all(), request.user), id=id)
 
     try:
         cliente.nome = request.POST.get("nome", "").strip()
@@ -142,7 +156,7 @@ def editar_cliente(request, id):
 
 @login_required
 def cliente_json(request, id):
-    cliente = get_object_or_404(Cliente, id=id)
+    cliente = get_object_or_404(escopo(Cliente.objects.all(), request.user), id=id)
 
     return JsonResponse({
         "nome": cliente.nome,
@@ -156,9 +170,10 @@ def cliente_json(request, id):
 
 
 @login_required
+@papel_required(ADMIN, GERENTE)
 @require_POST
 def alternar_bloqueio_cliente(request, id):
-    cliente = get_object_or_404(Cliente, id=id)
+    cliente = get_object_or_404(escopo(Cliente.objects.all(), request.user), id=id)
     cliente.ativo_fiado = not cliente.ativo_fiado
     cliente.save(update_fields=["ativo_fiado"])
 
@@ -180,12 +195,12 @@ def alternar_bloqueio_cliente(request, id):
 @transaction.atomic
 def quitar_fiado_cliente(request, id):
     cliente = get_object_or_404(
-        Cliente.objects.select_for_update(),
+        escopo(Cliente.objects.select_for_update(), request.user),
         id=id,
     )
 
     dividas = list(
-        Venda.objects.select_for_update().filter(
+        escopo(Venda.objects.select_for_update(), request.user).filter(
             cliente=cliente,
             forma_pagamento="FIADO",
             status="FINALIZADA",
@@ -211,10 +226,14 @@ def quitar_fiado_cliente(request, id):
     cliente.save(update_fields=["saldo_fiado"])
 
     agora = timezone.now()
-    Venda.objects.filter(id__in=[v.id for v in dividas]).update(
+    escopo(Venda.objects.filter(id__in=[v.id for v in dividas]), request.user).update(
         fiado_pago=True,
         data_pagamento_fiado=agora,
     )
+    for venda in dividas:
+        venda.fiado_pago = True
+        venda.data_pagamento_fiado = agora
+        registrar_quitacao_fiado(venda)
 
     return JsonResponse({
         "success": True,
